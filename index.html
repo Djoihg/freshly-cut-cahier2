@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cahier de gestion – Freshly Cut Potatoes</title>
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#4a4a48"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><link rel="apple-touch-icon" href="icon-192.png">
+<meta name="claude:search" content="Application de gestion pour une activité de frites fraîches coupées : journal quotidien de production, stock et livraisons, liste de clients, suivi des impayés, récapitulatifs mensuels et trimestriels en dinars. Version numérique d'un cahier de gestion papier. Aussi appelée carnet de livraisons ou mini-ERP.">
+<style>
+:root{--bg:#f4f4f1;--card:#fff;--ink:#222;--mute:#6b6b66;--line:#d9d9d3;--head:#4a4a48;--acc:#d9a21b;--ok:#2e7d32;--bad:#c62828;--r:10px}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:var(--head);color:#fff;padding:12px 16px;display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+header h1{margin:0;font-size:18px;letter-spacing:.5px}
+header small{opacity:.75}
+nav{display:flex;gap:4px;overflow-x:auto;background:#fff;border-bottom:1px solid var(--line);padding:6px 10px;position:sticky;top:0;z-index:5}
+nav a{padding:8px 12px;border-radius:8px;text-decoration:none;color:var(--ink);white-space:nowrap;font-weight:600;font-size:14px}
+nav a.on{background:var(--acc);color:#222}
+main{max-width:1100px;margin:0 auto;padding:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin-bottom:14px}
+.card h2{margin:0 0 10px;font-size:13px;letter-spacing:.8px;text-transform:uppercase;color:var(--head)}
+.grid{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+label{display:block;font-size:12px;color:var(--mute);margin-bottom:2px}
+input,select,textarea,button{font:inherit}
+input[type=text],input[type=number],input[type=date],input[type=time],input[type=tel],select,textarea{width:100%;padding:7px 8px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink)}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--acc);border-color:var(--acc)}
+input[readonly]{background:#f1f1ee;color:#333}
+button{cursor:pointer;border:1px solid var(--line);background:#fff;border-radius:8px;padding:8px 12px;font-weight:600}
+button.pri{background:var(--acc);border-color:var(--acc)}
+button.dng{color:var(--bad)}
+button.sm{padding:4px 8px;font-size:13px}
+.row{display:flex;gap:8px;align-items:end;flex-wrap:wrap}
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:640px}
+th{background:var(--head);color:#fff;text-align:left;font-size:12px;padding:7px 6px;white-space:nowrap}
+td{border:1px solid var(--line);padding:3px;vertical-align:middle}
+td input,td select{border:0;padding:5px 4px;background:transparent;min-width:0}
+td.n,th.n{text-align:right}
+td.n input{text-align:right}
+tfoot td{font-weight:700;background:#f7f2e2;padding:7px 6px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.kpi{background:#faf8f0;border:1px solid var(--line);border-radius:var(--r);padding:10px}
+.kpi b{display:block;font-size:22px}
+.kpi span{font-size:12px;color:var(--mute)}
+.bad{color:var(--bad)}.ok{color:var(--ok)}
+.pill{display:inline-block;padding:2px 8px;border-radius:99px;font-size:12px;font-weight:700;background:#eee}
+.pill.p{background:#e3f2e4;color:var(--ok)}.pill.u{background:#fde7e7;color:var(--bad)}
+.warn{background:#fff4d6;border:1px solid #ecd48a;border-radius:8px;padding:8px 10px;font-size:13px;margin-bottom:10px}
+.mute{color:var(--mute);font-size:13px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg label{margin:0;padding:7px 12px;cursor:pointer;color:var(--ink);font-size:14px;background:#fff}
+.seg input{display:none}
+.seg input:checked+span{font-weight:700}
+.seg label:has(input:checked){background:var(--acc)}
+#toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#222;color:#fff;padding:9px 16px;border-radius:8px;opacity:0;transition:.25s;pointer-events:none;z-index:20}
+#toast.on{opacity:1}
+@media(max-width:600px){main{padding:8px}.kpi b{font-size:18px}}
+@media print{header,nav,button,.noprint{display:none!important}body{background:#fff}.card{border:0;padding:0}main{padding:0}}
+</style>
+</head>
+<body>
+<header><h1>CAHIER DE GESTION</h1><small>FRESHLY CUT POTATOES</small></header>
+<nav id="nav"></nav>
+<main id="app"></main>
+<div id="toast"></div>
+
+<script>
+(function(){
+"use strict";
+const KEY="freshly_cut_v1";
+const MONTHS=["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"];
+const DAYS=["Dimanche","Lundi","Mardi","Mercredi","Jeudi","Vendredi","Samedi"];
+const TABS=[["accueil","Accueil"],["journal","Journal du jour"],["clients","Clients"],["impayes","Impayés"],["mois","Récap mois"],["trimestre","Trimestre"],["outils","Outils & sauvegarde"]];
+
+/* ---------- state & storage ---------- */
+let S={clients:[],days:{},notes:{}};
+let mem=null;
+function load(){
+  let raw=null;
+  try{raw=localStorage.getItem(KEY)}catch(e){}
+  if(!raw&&mem)raw=mem;
+  if(raw){try{const o=JSON.parse(raw);if(o&&o.days)S=Object.assign({clients:[],days:{},notes:{}},o)}catch(e){}}
+}
+let saveT=null;
+function save(){
+  clearTimeout(saveT);
+  saveT=setTimeout(()=>{
+    const s=JSON.stringify(S);mem=s;
+    try{localStorage.setItem(KEY,s)}catch(e){}
+  },200);
+}
+const uid=()=>Math.random().toString(36).slice(2,9);
+
+/* ---------- helpers ---------- */
+const $=(s,r)=>(r||document).querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const num=v=>{const n=parseFloat(String(v??"").replace(",","."));return isFinite(n)?n:0};
+const f3=n=>(Math.round(n*1000)/1000).toFixed(3);
+const f1=n=>(Math.round(n*10)/10).toFixed(1);
+const pad=n=>String(n).padStart(2,"0");
+const iso=d=>d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
+const today=()=>iso(new Date());
+const parseISO=s=>{const[y,m,d]=s.split("-").map(Number);return new Date(y,m-1,d)};
+const dayName=s=>DAYS[parseISO(s).getDay()];
+const fmtDate=s=>{const[y,m,d]=s.split("-");return d+"/"+m+"/"+y};
+function toast(t){const e=$("#toast");e.textContent=t;e.classList.add("on");clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove("on"),2200)}
+const key=s=>String(s||"").trim().toLowerCase();
+
+function newDay(){return{driver:"",pdt:"",frites:"",epl:"",rend:"",debut:"",fin_h:"",sol:null,debutStock:"",pertesStock:"",tMatin:"",tSoir:"",nett:null,stockPdt:"",obs:"",rows:[newRow(),newRow(),newRow()]}}
+function newRow(){return{id:uid(),bl:"",client:"",qty:"",price:"",driver:"",paid:null,recu:""}}
+const montant=r=>num(r.qty)*num(r.price);
+function recu(r){if(r.paid===true)return montant(r);return num(r.recu)}
+const reste=r=>Math.max(0,montant(r)-recu(r));
+const rowActive=r=>num(r.qty)>0||r.client.trim()!=="";
+
+function dayTotals(d){
+  let kg=0,m=0,rc=0;
+  d.rows.forEach(r=>{if(!rowActive(r))return;kg+=num(r.qty);m+=montant(r);rc+=recu(r)});
+  return{kg,m,rc,rest:Math.max(0,m-rc)};
+}
+const dayKeys=()=>Object.keys(S.days).sort();
+function prevFin(date){
+  const ks=dayKeys().filter(k=>k<date);
+  for(let i=ks.length-1;i>=0;i--){const f=stockOf(ks[i]).fin;if(f!==null)return f}
+  return 0;
+}
+function stockOf(date){
+  const d=S.days[date];if(!d)return{debut:0,fin:null};
+  const debut=d.debutStock!==""?num(d.debutStock):prevFin(date);
+  const t=dayTotals(d);
+  const fin=debut+num(d.frites)-t.kg-num(d.pertesStock);
+  return{debut,fin,prod:num(d.frites),livre:t.kg};
+}
+function ensureDay(date){if(!S.days[date])S.days[date]=newDay();return S.days[date]}
+const hasData=d=>d&&(num(d.pdt)||num(d.frites)||d.rows.some(rowActive)||d.obs||d.driver);
+
+/* ---------- aggregation ---------- */
+function monthAgg(y,m){ // m 0-based
+  const pre=y+"-"+pad(m+1)+"-";
+  const rows=[];
+  let T={pdt:0,fr:0,liv:0,fac:0,enc:0,rest:0};
+  dayKeys().filter(k=>k.startsWith(pre)&&hasData(S.days[k])).forEach(k=>{
+    const d=S.days[k],t=dayTotals(d);
+    const r={date:k,pdt:num(d.pdt),fr:num(d.frites),liv:t.kg,fac:t.m,enc:t.rc,rest:t.rest};
+    rows.push(r);for(const x in T)T[x]+=r[x];
+  });
+  return{rows,T};
+}
+function unpaidBefore(dateStr){ // cumulative reste before date
+  let s=0;dayKeys().filter(k=>k<dateStr).forEach(k=>s+=dayTotals(S.days[k]).rest);return s;
+}
+function clientBalances(){
+  const map={};
+  dayKeys().forEach(k=>S.days[k].rows.forEach(r=>{
+    if(!rowActive(r))return;
+    const n=r.client.trim()||"(sans nom)",kk=key(n);
+    const o=map[kk]||(map[kk]={name:n,kg:0,fac:0,enc:0,rest:0,last:null,items:[]});
+    o.kg+=num(r.qty);o.fac+=montant(r);o.enc+=recu(r);
+    const rs=reste(r);o.rest+=rs;if(!o.last||k>o.last)o.last=k;
+    if(rs>0.0005)o.items.push({date:k,row:r,rest:rs});
+  }));
+  return map;
+}
+function settle(name,amount){
+  const b=clientBalances()[key(name)];if(!b)return 0;
+  let left=amount;
+  b.items.sort((a,c)=>a.date<c.date?-1:a.date>c.date?1:0);
+  for(const it of b.items){
+    if(left<=0.0004)break;
+    const take=Math.min(left,it.rest);
+    it.row.recu=f3(recu(it.row)+take);
+    if(montant(it.row)-recu(it.row)<0.0005){it.row.paid=true}else it.row.paid=false;
+    left-=take;
+  }
+  save();return amount-left;
+}
+
+/* ---------- router ---------- */
+let tab="accueil";
+let ui={date:today(),year:new Date().getFullYear(),month:new Date().getMonth(),q:Math.floor(new Date().getMonth()/3)+1};
+function route(){
+  const h=location.hash.replace("#","");
+  tab=TABS.some(t=>t[0]===h)?h:"accueil";
+  renderNav();render();
+}
+function renderNav(){
+  $("#nav").innerHTML=TABS.map(([k,l])=>`<a href="#${k}" class="${k===tab?"on":""}">${l}</a>`).join("");
+}
+function render(){
+  const app=$("#app");
+  ({accueil:vHome,journal:vJournal,clients:vClients,impayes:vUnpaid,mois:vMonth,trimestre:vQuarter,outils:vTools})[tab](app);
+  if(window.claude&&window.claude.hot&&window.claude.hot.snapshot)window.claude.hot.snapshot(()=>({S,ui}));
+}
+
+/* ---------- Accueil ---------- */
+function vHome(app){
+  const t=today(),d=S.days[t],tt=d?dayTotals(d):{kg:0,m:0,rc:0,rest:0};
+  const st=stockOf(t),ma=monthAgg(new Date().getFullYear(),new Date().getMonth());
+  const bal=Object.values(clientBalances()).filter(b=>b.rest>0.0005).sort((a,b)=>b.rest-a.rest);
+  const totalDue=bal.reduce((s,b)=>s+b.rest,0);
+  const fin=dayKeys().length?(()=>{for(let i=dayKeys().length-1;i>=0;i--){const f=stockOf(dayKeys()[i]).fin;if(f!==null)return f}return 0})():0;
+  app.innerHTML=`
+  <div class="card"><h2>Aujourd'hui — ${dayName(t)} ${fmtDate(t)}</h2>
+    <div class="kpis">
+      <div class="kpi"><span>Frites produites (kg)</span><b>${f1(num(d&&d.frites))}</b></div>
+      <div class="kpi"><span>Livré (kg)</span><b>${f1(tt.kg)}</b></div>
+      <div class="kpi"><span>Facturé (DT)</span><b>${f3(tt.m)}</b></div>
+      <div class="kpi"><span>Encaissé (DT)</span><b class="ok">${f3(tt.rc)}</b></div>
+      <div class="kpi"><span>Reste dû du jour (DT)</span><b class="${tt.rest>0?"bad":""}">${f3(tt.rest)}</b></div>
+    </div>
+    <div class="row" style="margin-top:12px"><button class="pri" onclick="location.hash='journal';">Ouvrir le journal du jour</button></div>
+  </div>
+  <div class="card"><h2>Situation globale</h2>
+    <div class="kpis">
+      <div class="kpi"><span>Stock de frites actuel (kg)</span><b class="${fin<0?"bad":""}">${f1(fin)}</b></div>
+      <div class="kpi"><span>Facturé ce mois (DT)</span><b>${f3(ma.T.fac)}</b></div>
+      <div class="kpi"><span>Encaissé ce mois (DT)</span><b>${f3(ma.T.enc)}</b></div>
+      <div class="kpi"><span>Total impayés (DT)</span><b class="${totalDue>0?"bad":""}">${f3(totalDue)}</b></div>
+    </div>
+  </div>
+  <div class="card"><h2>Clients à relancer</h2>
+    ${bal.length?`<div class="tw"><table><thead><tr><th>Client</th><th>Dernière livraison</th><th class="n">Reste dû (DT)</th></tr></thead><tbody>
+    ${bal.slice(0,8).map(b=>`<tr><td style="padding:6px">${esc(b.name)}</td><td style="padding:6px">${fmtDate(b.last)}</td><td class="n bad" style="padding:6px"><b>${f3(b.rest)}</b></td></tr>`).join("")}
+    </tbody></table></div><p class="mute"><a href="#impayes">Voir tous les impayés →</a></p>`:`<p class="mute">Aucun impayé. 🎉</p>`}
+  </div>
+  <div class="card"><h2>Rappel : solution métabisulfite</h2>
+    <p class="mute" style="margin:0">5 g/litre d'eau (max 10 g/L) · trempage 1 à 3 min puis rinçage à l'eau propre · changer la solution chaque jour · ne jamais mélanger avec vinaigre, citron ou acide · frites conservées entre 0 et 4 °C · contient des sulfites (allergène). Calculateur dans <a href="#outils">Outils</a>.</p>
+  </div>`;
+}
+
+/* ---------- Journal ---------- */
+function vJournal(app){
+  const date=ui.date,d=S.days[date]||newDay();
+  const names=S.clients.map(c=>`<option value="${esc(c.name)}">`).join("");
+  app.innerHTML=`
+  <div class="card"><div class="row">
+    <div><label>Date</label><input type="date" id="jd" value="${date}"></div>
+    <button id="jprev">←</button><button id="jnext">→</button><button id="jtoday">Aujourd'hui</button>
+    <div style="flex:1;min-width:160px"><label>Livreur</label><input type="text" data-f="driver" value="${esc(d.driver)}"></div>
+    <div><span class="pill" id="jday">${dayName(date)}</span></div>
+  </div></div>
+  <div class="grid" style="margin-bottom:14px">
+   <div class="card" style="margin:0"><h2>Production</h2>
+    <div class="grid" style="grid-template-columns:1fr 1fr">
+     <div><label>Pommes de terre utilisées (kg)</label><input type="number" step="any" inputmode="decimal" data-f="pdt" value="${esc(d.pdt)}"></div>
+     <div><label>Frites produites (kg)</label><input type="number" step="any" inputmode="decimal" data-f="frites" value="${esc(d.frites)}"></div>
+     <div><label>Pertes / épluchures (kg)</label><input type="number" step="any" inputmode="decimal" data-f="epl" value="${esc(d.epl)}"></div>
+     <div><label>Rendement (%) — auto</label><input type="text" id="rend" readonly></div>
+     <div><label>Heure début</label><input type="time" data-f="debut" value="${esc(d.debut)}"></div>
+     <div><label>Heure fin</label><input type="time" data-f="fin_h" value="${esc(d.fin_h)}"></div>
+    </div>
+    <div style="margin-top:8px"><label>Solution changée</label>${yn("sol",d.sol)}</div>
+   </div>
+   <div class="card" style="margin:0"><h2>Stock de frites (kg)</h2>
+    <div class="grid" style="grid-template-columns:1fr 1fr">
+     <div><label>Début <span class="mute">(auto = fin veille)</span></label><input type="number" step="any" id="debutStock" data-f="debutStock" value="${esc(d.debutStock)}" placeholder="${f1(prevFin(date))}"></div>
+     <div><label>+ Produit</label><input type="text" id="s_prod" readonly></div>
+     <div><label>− Livré</label><input type="text" id="s_liv" readonly></div>
+     <div><label>− Pertes</label><input type="number" step="any" inputmode="decimal" data-f="pertesStock" value="${esc(d.pertesStock)}"></div>
+    </div>
+    <div style="margin-top:8px"><label>= Fin</label><input type="text" id="s_fin" readonly style="font-weight:700"></div>
+    <div id="s_warn"></div>
+   </div>
+   <div class="card" style="margin:0"><h2>Contrôles</h2>
+    <div class="grid" style="grid-template-columns:1fr 1fr">
+     <div><label>T° froid matin (°C)</label><input type="number" step="any" data-f="tMatin" value="${esc(d.tMatin)}"></div>
+     <div><label>T° froid soir (°C)</label><input type="number" step="any" data-f="tSoir" value="${esc(d.tSoir)}"></div>
+     <div><label>Stock pdt fin (kg)</label><input type="number" step="any" data-f="stockPdt" value="${esc(d.stockPdt)}"></div>
+    </div>
+    <div style="margin-top:8px"><label>Nettoyage fait</label>${yn("nett",d.nett)}</div>
+    <div id="t_warn"></div>
+   </div>
+  </div>
+  <div class="card"><h2>Livraisons</h2>
+   <datalist id="clist">${names}</datalist>
+   <div class="tw"><table id="lt"><thead><tr><th>N° BL</th><th>Client</th><th class="n">Qté (kg)</th><th class="n">Prix/kg</th><th class="n">Montant</th><th>Livreur</th><th>Payé ?</th><th class="n">Reçu</th><th class="n">Reste</th><th></th></tr></thead>
+   <tbody></tbody>
+   <tfoot><tr><td colspan="2">TOTAL DU JOUR</td><td class="n" id="tk"></td><td></td><td class="n" id="tm"></td><td></td><td></td><td class="n" id="tr"></td><td class="n" id="tz"></td><td></td></tr></tfoot></table></div>
+   <div class="row" style="margin-top:10px"><button id="addrow">+ Ligne</button><span class="mute">Cochez « Oui » seulement quand l'argent est reçu. Sinon « Non » et saisissez le montant déjà reçu (le reste dû est calculé).</span></div>
+  </div>
+  <div class="card"><h2>Observations (retours, réclamations, pannes, impayés à relancer…)</h2>
+   <textarea rows="4" data-f="obs">${esc(d.obs)}</textarea></div>`;
+
+  const body=$("#lt tbody");
+  function drawRows(){
+    const dd=ensureDay(date);
+    body.innerHTML=dd.rows.map((r,i)=>`<tr data-i="${i}">
+      <td style="width:80px"><input type="text" data-r="bl" value="${esc(r.bl)}"></td>
+      <td><input type="text" list="clist" data-r="client" value="${esc(r.client)}"></td>
+      <td class="n" style="width:90px"><input type="number" step="any" inputmode="decimal" data-r="qty" value="${esc(r.qty)}"></td>
+      <td class="n" style="width:90px"><input type="number" step="any" inputmode="decimal" data-r="price" value="${esc(r.price)}"></td>
+      <td class="n" data-c="m" style="width:90px;padding:3px 6px"></td>
+      <td style="width:110px"><input type="text" data-r="driver" value="${esc(r.driver)}" placeholder="${esc(dd.driver)}"></td>
+      <td style="width:120px;white-space:nowrap"><select data-r="paid"><option value="">—</option><option value="y"${r.paid===true?" selected":""}>Oui</option><option value="n"${r.paid===false?" selected":""}>Non</option></select></td>
+      <td class="n" style="width:90px"><input type="number" step="any" inputmode="decimal" data-r="recu" value="${esc(r.paid===true?f3(montant(r)):r.recu)}" ${r.paid===true?"readonly":""}></td>
+      <td class="n" data-c="z" style="width:90px;padding:3px 6px"></td>
+      <td style="width:34px"><button class="sm dng" data-del="${i}" title="Supprimer">✕</button></td></tr>`).join("");
+    calc();
+  }
+  function calc(){
+    const dd=ensureDay(date);
+    [...body.children].forEach((tr,i)=>{
+      const r=dd.rows[i];
+      tr.querySelector('[data-c="m"]').textContent=rowActive(r)?f3(montant(r)):"";
+      const z=tr.querySelector('[data-c="z"]');z.textContent=rowActive(r)?f3(reste(r)):"";
+      z.className="n"+(rowActive(r)&&reste(r)>0.0005?" bad":"");
+      if(r.paid===true){const ri=tr.querySelector('[data-r="recu"]');if(document.activeElement!==ri)ri.value=f3(montant(r))}
+    });
+    const t=dayTotals(dd);
+    $("#tk").textContent=f1(t.kg);$("#tm").textContent=f3(t.m);$("#tr").textContent=f3(t.rc);$("#tz").textContent=f3(t.rest);
+    $("#tz").className="n"+(t.rest>0.0005?" bad":"");
+    const p=num(dd.pdt),fr=num(dd.frites);
+    $("#rend").value=p>0?f1(fr/p*100)+" %":"";
+    const st=stockOf(date);
+    $("#s_prod").value=f1(st.prod);$("#s_liv").value=f1(st.livre);
+    $("#s_fin").value=f1(st.fin);$("#s_fin").style.color=st.fin<0?"var(--bad)":"";
+    $("#s_warn").innerHTML=st.fin<-0.0005?`<div class="warn" style="margin-top:8px">⚠ Stock négatif : vérifiez les quantités livrées ou le stock de début.</div>`:"";
+    const tw=[];
+    ["tMatin","tSoir"].forEach(k=>{if(dd[k]!==""&&(num(dd[k])<0||num(dd[k])>4))tw.push(k==="tMatin"?"matin":"soir")});
+    $("#t_warn").innerHTML=tw.length?`<div class="warn" style="margin-top:8px">⚠ Température du froid hors de 0–4 °C (${tw.join(", ")}).</div>`:"";
+    const pc=$("#debutStock");pc.placeholder=f1(prevFin(date));
+  }
+  drawRows();
+
+  const touch=()=>{S.days[date]=S.days[date]||newDay();save()};
+  app.oninput=app.onchange=e=>{
+    const el=e.target,dd=ensureDay(date);
+    if(el.dataset.f){dd[el.dataset.f]=el.value;
+      if(el.dataset.f==="driver")body.querySelectorAll('[data-r="driver"]').forEach(x=>x.placeholder=el.value);
+      calc();save();return}
+    if(el.dataset.r){
+      const tr=el.closest("tr"),r=dd.rows[+tr.dataset.i],f=el.dataset.r;
+      if(f==="paid"){
+        r.paid=el.value==="y"?true:el.value==="n"?false:null;
+        if(r.paid===true){r.recu=f3(montant(r))}
+        const ri=tr.querySelector('[data-r="recu"]');ri.readOnly=r.paid===true;ri.value=r.paid===true?f3(montant(r)):r.recu;
+      }else{
+        r[f]=el.value;
+        if(f==="client"&&e.type==="change"){
+          const c=S.clients.find(c=>key(c.name)===key(el.value));
+          if(c){if(!num(r.price)&&num(c.price)){r.price=c.price;tr.querySelector('[data-r="price"]').value=c.price}}
+        }
+        if(f==="recu"&&r.paid===null&&num(el.value)>0){r.paid=false;tr.querySelector('[data-r="paid"]').value="n"}
+      }
+      calc();save();
+    }
+  };
+  app.onclick=e=>{
+    const b=e.target.closest("button");if(!b)return;
+    const dd=ensureDay(date);
+    if(b.id==="addrow"){dd.rows.push(newRow());drawRows();save();return}
+    if(b.dataset.del!==undefined){
+      const i=+b.dataset.del;if(rowActive(dd.rows[i])&&!confirmInline(b))return;
+      dd.rows.splice(i,1);if(!dd.rows.length)dd.rows.push(newRow());drawRows();save();return}
+    if(b.id==="jprev"||b.id==="jnext"||b.id==="jtoday"){
+      const dt=parseISO(date);
+      if(b.id==="jprev")dt.setDate(dt.getDate()-1);else if(b.id==="jnext")dt.setDate(dt.getDate()+1);
+      ui.date=b.id==="jtoday"?today():iso(dt);render()}
+  };
+  $("#jd").onchange=e=>{if(e.target.value){ui.date=e.target.value;render()}};
+  app.querySelectorAll("[data-yn]").forEach(g=>g.addEventListener("change",e=>{
+    const dd=ensureDay(date);dd[g.dataset.yn]=e.target.value==="y"?true:false;save()}));
+}
+function yn(f,v){
+  return `<div class="seg" data-yn="${f}"><label><input type="radio" name="${f}" value="y" ${v===true?"checked":""}><span>Oui</span></label><label><input type="radio" name="${f}" value="n" ${v===false?"checked":""}><span>Non</span></label></div>`;
+}
+function confirmInline(btn){
+  if(btn.dataset.sure){return true}
+  btn.dataset.sure=1;btn.textContent="Sûr ?";
+  setTimeout(()=>{if(btn.isConnected){delete btn.dataset.sure;btn.textContent="✕"}},2500);
+  return false;
+}
+
+/* ---------- Clients ---------- */
+function vClients(app){
+  const bal=clientBalances();
+  app.innerHTML=`
+  <div class="card"><h2>Ajouter / modifier un client <span class="mute">(${S.clients.length}/60)</span></h2>
+   <form id="cf" class="grid">
+    <input type="hidden" id="cid">
+    <div><label>Client</label><input type="text" id="cn" required></div>
+    <div><label>Adresse</label><input type="text" id="ca"></div>
+    <div><label>Tél</label><input type="tel" id="ct"></div>
+    <div><label>MF (matricule fiscal)</label><input type="text" id="cm"></div>
+    <div><label>Prix / kg (DT)</label><input type="number" step="0.001" id="cp"></div>
+    <div><label>Paiement</label><select id="cy"><option>Comptant</option><option>Semaine</option><option>Mois</option></select></div>
+    <div class="row" style="align-items:end"><button class="pri" type="submit">Enregistrer</button><button type="button" id="cc">Annuler</button></div>
+   </form></div>
+  <div class="card"><h2>Liste des clients</h2>
+   <div class="row" style="margin-bottom:8px"><input type="text" id="cs" placeholder="Rechercher…" style="max-width:260px"></div>
+   <div class="tw"><table><thead><tr><th>Client</th><th>Adresse</th><th>Tél</th><th>MF</th><th class="n">Prix/kg</th><th>Paiement</th><th class="n">Reste dû</th><th></th></tr></thead><tbody id="cb"></tbody></table></div>
+  </div>`;
+  const cb=$("#cb");
+  function list(){
+    const q=key($("#cs").value);
+    cb.innerHTML=S.clients.filter(c=>!q||key(c.name+c.addr+c.tel+c.mf).includes(q)).sort((a,b)=>a.name.localeCompare(b.name)).map(c=>{
+      const b=bal[key(c.name)],due=b?b.rest:0;
+      return `<tr><td style="padding:6px"><b>${esc(c.name)}</b></td><td style="padding:6px">${esc(c.addr)}</td><td style="padding:6px">${esc(c.tel)}</td><td style="padding:6px">${esc(c.mf)}</td><td class="n" style="padding:6px">${c.price?f3(num(c.price)):""}</td><td style="padding:6px">${esc(c.pay)}</td><td class="n ${due>0.0005?"bad":""}" style="padding:6px">${due>0.0005?f3(due):"—"}</td><td style="white-space:nowrap"><button class="sm" data-e="${c.id}">Modifier</button> <button class="sm dng" data-d="${c.id}">✕</button></td></tr>`}).join("")||`<tr><td colspan="8" class="mute" style="padding:10px">Aucun client.</td></tr>`;
+  }
+  list();
+  $("#cs").oninput=list;
+  $("#cf").onsubmit=e=>{
+    e.preventDefault();
+    const id=$("#cid").value,o={name:$("#cn").value.trim(),addr:$("#ca").value.trim(),tel:$("#ct").value.trim(),mf:$("#cm").value.trim(),price:$("#cp").value,pay:$("#cy").value};
+    if(!o.name)return;
+    if(id){const c=S.clients.find(c=>c.id===id);
+      const old=c.name;Object.assign(c,o);
+      if(key(old)!==key(o.name)){Object.values(S.days).forEach(d=>d.rows.forEach(r=>{if(key(r.client)===key(old))r.client=o.name}))}
+    }else{
+      if(S.clients.some(c=>key(c.name)===key(o.name))){toast("Ce client existe déjà");return}
+      if(S.clients.length>=60)toast("Plus de 60 clients (limite du cahier papier, non bloquante)");
+      S.clients.push(Object.assign({id:uid()},o));
+    }
+    save();toast("Client enregistré");render();
+  };
+  $("#cc").onclick=()=>{$("#cf").reset();$("#cid").value=""};
+  cb.onclick=e=>{
+    const b=e.target.closest("button");if(!b)return;
+    if(b.dataset.e){const c=S.clients.find(c=>c.id===b.dataset.e);
+      $("#cid").value=c.id;$("#cn").value=c.name;$("#ca").value=c.addr;$("#ct").value=c.tel;$("#cm").value=c.mf;$("#cp").value=c.price;$("#cy").value=c.pay;
+      $("#cn").focus();window.scrollTo({top:0,behavior:"smooth"})}
+    if(b.dataset.d){if(!confirmInline(b))return;S.clients=S.clients.filter(c=>c.id!==b.dataset.d);save();render()}
+  };
+}
+
+/* ---------- Impayés ---------- */
+function vUnpaid(app){
+  const bal=Object.values(clientBalances()).filter(b=>b.rest>0.0005).sort((a,b)=>b.rest-a.rest);
+  const total=bal.reduce((s,b)=>s+b.rest,0);
+  app.innerHTML=`
+  <div class="card"><h2>Impayés par client</h2>
+   <div class="kpis" style="margin-bottom:12px"><div class="kpi"><span>Total à encaisser (DT)</span><b class="${total>0?"bad":""}">${f3(total)}</b></div><div class="kpi"><span>Clients concernés</span><b>${bal.length}</b></div></div>
+   ${bal.length?bal.map(b=>`<div class="card" style="background:#fafaf7">
+     <div class="row" style="justify-content:space-between"><div><b>${esc(b.name)}</b><div class="mute">${b.items.length} livraison(s) impayée(s) · depuis le ${fmtDate(b.items.slice().sort((a,c)=>a.date<c.date?-1:1)[0].date)}</div></div><div class="bad" style="font-size:20px;font-weight:700">${f3(b.rest)} DT</div></div>
+     <div class="tw"><table style="min-width:400px;margin:8px 0"><thead><tr><th>Date</th><th>N° BL</th><th class="n">Montant</th><th class="n">Reçu</th><th class="n">Reste</th></tr></thead><tbody>
+      ${b.items.sort((a,c)=>a.date<c.date?-1:1).map(it=>`<tr><td style="padding:4px 6px">${fmtDate(it.date)}</td><td style="padding:4px 6px">${esc(it.row.bl)}</td><td class="n" style="padding:4px 6px">${f3(montant(it.row))}</td><td class="n" style="padding:4px 6px">${f3(recu(it.row))}</td><td class="n bad" style="padding:4px 6px">${f3(it.rest)}</td></tr>`).join("")}</tbody></table></div>
+     <div class="row"><div><label>Paiement reçu (DT)</label><input type="number" step="0.001" data-amt="${esc(key(b.name))}" style="width:140px"></div><button class="pri" data-pay="${esc(b.name)}" data-k="${esc(key(b.name))}">Encaisser</button><button data-all="${esc(b.name)}" data-v="${f3(b.rest)}">Tout encaisser</button></div>
+   </div>`).join(""):`<p class="mute">Aucun impayé.</p>`}
+   <p class="mute">Un paiement est imputé sur les livraisons les plus anciennes en premier et met à jour les journaux concernés.</p>
+  </div>`;
+  app.onclick=e=>{
+    const b=e.target.closest("button");if(!b)return;
+    if(b.dataset.pay){
+      const amt=num(app.querySelector(`[data-amt="${CSS.escape(b.dataset.k)}"]`).value);
+      if(amt<=0){toast("Saisissez un montant");return}
+      const used=settle(b.dataset.pay,amt);toast(f3(used)+" DT encaissés");render()}
+    if(b.dataset.all){if(!confirmInline(b)){b.textContent="Confirmer ?";return}
+      const used=settle(b.dataset.all,num(b.dataset.v)+0.001);toast(f3(used)+" DT encaissés");render()}
+  };
+}
+
+/* ---------- Récap mois ---------- */
+function monthPicker(){
+  return `<div class="row"><div><label>Mois</label><select id="pm">${MONTHS.map((m,i)=>`<option value="${i}" ${i===ui.month?"selected":""}>${m}</option>`).join("")}</select></div>
+  <div><label>Année</label><input type="number" id="py" value="${ui.year}" style="width:90px"></div></div>`;
+}
+function vMonth(app){
+  const{rows,T}=monthAgg(ui.year,ui.month);
+  const nextDay=iso(new Date(ui.year,ui.month+1,1));
+  const carry=unpaidBefore(nextDay);
+  app.innerHTML=`<div class="card"><h2>Récapitulatif du mois</h2>${monthPicker()}
+  <div class="tw" style="margin-top:12px"><table><thead><tr><th>Jour</th><th class="n">Pdt (kg)</th><th class="n">Frites (kg)</th><th class="n">Livré (kg)</th><th class="n">Facturé (DT)</th><th class="n">Encaissé (DT)</th><th class="n">Reste dû (DT)</th></tr></thead><tbody>
+   ${rows.map(r=>`<tr><td style="padding:5px 6px"><a href="#journal" data-go="${r.date}">${r.date.slice(8)}</a> <span class="mute">${dayName(r.date).slice(0,3)}</span></td><td class="n" style="padding:5px 6px">${f1(r.pdt)}</td><td class="n" style="padding:5px 6px">${f1(r.fr)}</td><td class="n" style="padding:5px 6px">${f1(r.liv)}</td><td class="n" style="padding:5px 6px">${f3(r.fac)}</td><td class="n" style="padding:5px 6px">${f3(r.enc)}</td><td class="n ${r.rest>0.0005?"bad":""}" style="padding:5px 6px">${f3(r.rest)}</td></tr>`).join("")||`<tr><td colspan="7" class="mute" style="padding:10px">Aucune donnée ce mois-ci.</td></tr>`}
+  </tbody><tfoot><tr><td>TOTAL DU MOIS</td><td class="n">${f1(T.pdt)}</td><td class="n">${f1(T.fr)}</td><td class="n">${f1(T.liv)}</td><td class="n">${f3(T.fac)}</td><td class="n">${f3(T.enc)}</td><td class="n">${f3(T.rest)}</td></tr></tfoot></table></div>
+  <p style="margin-top:10px">Impayés à reporter au mois suivant : <b class="${carry>0.0005?"bad":""}">${f3(carry)} DT</b> <span class="mute">(cumul de tous les restes dus jusqu'à la fin du mois)</span></p></div>`;
+  $("#pm").onchange=e=>{ui.month=+e.target.value;render()};
+  $("#py").onchange=e=>{ui.year=+e.target.value||ui.year;render()};
+  app.onclick=e=>{const a=e.target.closest("[data-go]");if(a)ui.date=a.dataset.go};
+}
+
+/* ---------- Trimestre ---------- */
+function vQuarter(app){
+  const q=ui.q,y=ui.year,k=y+"-Q"+q;
+  const ms=[0,1,2].map(i=>(q-1)*3+i),aggs=ms.map(m=>monthAgg(y,m));
+  const T={pdt:0,fr:0,liv:0,fac:0,enc:0,rest:0};aggs.forEach(a=>{for(const x in T)T[x]+=a.T[x]});
+  const carry=unpaidBefore(iso(new Date(y,q*3,1)));
+  app.innerHTML=`<div class="card"><h2>Récapitulatif du trimestre</h2>
+  <div class="row"><div><label>Trimestre</label><div class="seg">${[1,2,3,4].map(n=>`<label><input type="radio" name="q" value="${n}" ${n===q?"checked":""}><span>T${n}</span></label>`).join("")}</div></div>
+  <div><label>Année</label><input type="number" id="py" value="${y}" style="width:90px"></div></div>
+  <div class="tw" style="margin-top:12px"><table><thead><tr><th></th><th class="n">Pdt (kg)</th><th class="n">Frites (kg)</th><th class="n">Livré (kg)</th><th class="n">Facturé (DT)</th><th class="n">Encaissé (DT)</th><th class="n">Reste dû (DT)</th></tr></thead><tbody>
+  ${aggs.map((a,i)=>`<tr><td style="padding:6px"><b>Mois ${i+1}</b> : ${MONTHS[ms[i]]}</td><td class="n" style="padding:6px">${f1(a.T.pdt)}</td><td class="n" style="padding:6px">${f1(a.T.fr)}</td><td class="n" style="padding:6px">${f1(a.T.liv)}</td><td class="n" style="padding:6px">${f3(a.T.fac)}</td><td class="n" style="padding:6px">${f3(a.T.enc)}</td><td class="n" style="padding:6px">${f3(a.T.rest)}</td></tr>`).join("")}
+  </tbody><tfoot><tr><td>TOTAL</td><td class="n">${f1(T.pdt)}</td><td class="n">${f1(T.fr)}</td><td class="n">${f1(T.liv)}</td><td class="n">${f3(T.fac)}</td><td class="n">${f3(T.enc)}</td><td class="n">${f3(T.rest)}</td></tr></tfoot></table></div>
+  <div class="kpis" style="margin-top:12px">
+   <div class="kpi"><span>Rendement moyen</span><b>${T.pdt>0?f1(T.fr/T.pdt*100)+" %":"—"}</b></div>
+   <div class="kpi"><span>Prix moyen / kg livré (DT)</span><b>${T.liv>0?f3(T.fac/T.liv):"—"}</b></div>
+   <div class="kpi"><span>Taux d'encaissement</span><b>${T.fac>0?f1(T.enc/T.fac*100)+" %":"—"}</b></div>
+   <div class="kpi"><span>Impayés hérités avant le trimestre</span><b>${f3(carry)}</b></div></div>
+  </div>
+  <div class="card"><h2>Clients à surveiller / décisions du trimestre</h2>
+   <textarea id="qn" rows="8" placeholder="Une ligne par client ou décision…">${esc(S.notes[k]||"")}</textarea></div>`;
+  app.querySelectorAll('[name=q]').forEach(r=>r.onchange=e=>{ui.q=+e.target.value;render()});
+  $("#py").onchange=e=>{ui.year=+e.target.value||ui.year;render()};
+  $("#qn").oninput=e=>{S.notes[k]=e.target.value;save()};
+}
+
+/* ---------- Outils & sauvegarde ---------- */
+function vTools(app){
+  app.innerHTML=`
+  <div class="card"><h2>Calculateur métabisulfite</h2>
+   <div class="row"><div><label>Eau (litres)</label><input type="number" step="any" id="ml" value="10" style="width:110px"></div>
+   <div><label>Dose (g/L)</label><input type="number" step="any" id="md" value="5" style="width:90px"></div>
+   <div><label>Métabisulfite à peser</label><input type="text" id="mr" readonly style="width:140px;font-weight:700"></div></div>
+   <div id="mw"></div>
+   <p class="mute">Dose courante 5 g/L, maximum 10 g/L. Trempage 1 à 3 min puis rinçage à l'eau propre. Solution à changer chaque jour.</p></div>
+  <div class="card"><h2>Sauvegarde des données</h2>
+   <div class="warn">Les données sont enregistrées dans ce navigateur. Faites une sauvegarde régulière (ex. chaque fin de semaine) : si vous videz le navigateur ou changez d'appareil, elles sont perdues.</div>
+   <div class="row"><button class="pri" id="bdl">Télécharger la sauvegarde (.json)</button><button id="bcp">Copier la sauvegarde</button>
+   <label style="margin:0"><span class="mute">Restaurer depuis un fichier :</span> <input type="file" id="bfile" accept=".json,application/json"></label></div>
+   <div style="margin-top:12px"><label>Ou coller une sauvegarde ici puis restaurer</label><textarea id="bta" rows="3"></textarea>
+   <div class="row" style="margin-top:6px"><button id="brs">Restaurer</button></div></div></div>
+  <div class="card"><h2>Exporter en CSV</h2>
+   <div class="row"><button id="cdl">Livraisons (toutes dates)</button><button id="ccp">Copier le CSV</button></div>
+   <p class="mute">Colonnes : date, BL, client, kg, prix/kg, montant, livreur, payé, reçu, reste.</p></div>
+  <div class="card"><h2>Zone dangereuse</h2><button class="dng" id="wipe">Tout effacer</button></div>`;
+  const calc=()=>{const l=num($("#ml").value),d=num($("#md").value);$("#mr").value=f1(l*d)+" g";
+    $("#mw").innerHTML=d>10?`<div class="warn" style="margin-top:8px">⚠ Dose supérieure au maximum de 10 g/L.</div>`:""};
+  $("#ml").oninput=$("#md").oninput=calc;calc();
+  const json=()=>JSON.stringify(S,null,1);
+  const csv=()=>{const L=[["date","bl","client","kg","prix_kg","montant","livreur","paye","recu","reste"]];
+    dayKeys().forEach(k=>S.days[k].rows.filter(rowActive).forEach(r=>L.push([k,r.bl,r.client,num(r.qty),num(r.price),f3(montant(r)),r.driver||S.days[k].driver,r.paid===true?"Oui":r.paid===false?"Non":"",f3(recu(r)),f3(reste(r))])));
+    return L.map(l=>l.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(";")).join("\n")};
+  const dl=(txt,name,type)=>{try{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([txt],{type}));a.download=name;document.body.appendChild(a);a.click();a.remove();toast("Téléchargement lancé")}catch(e){toast("Téléchargement impossible : utilisez Copier")}};
+  const cp=async t=>{try{await navigator.clipboard.writeText(t);toast("Copié")}catch(e){$("#bta").value=t;$("#bta").select();toast("Copie bloquée : texte placé dans la zone ci-dessous")}};
+  $("#bdl").onclick=()=>dl(json(),"cahier-freshly-cut-"+today()+".json","application/json");
+  $("#bcp").onclick=()=>cp(json());
+  $("#cdl").onclick=()=>dl("\ufeff"+csv(),"livraisons-"+today()+".csv","text/csv");
+  $("#ccp").onclick=()=>cp(csv());
+  const restore=txt=>{try{const o=JSON.parse(txt);if(!o||typeof o.days!=="object")throw 0;S=Object.assign({clients:[],days:{},notes:{}},o);save();toast("Sauvegarde restaurée");render()}catch(e){toast("Fichier invalide")}};
+  $("#brs").onclick=()=>restore($("#bta").value);
+  $("#bfile").onchange=e=>{const f=e.target.files[0];if(f)f.text().then(restore)};
+  $("#wipe").onclick=function(){if(!confirmInline(this)){this.textContent="Cliquez encore pour tout effacer";return}S={clients:[],days:{},notes:{}};save();toast("Données effacées");render()};
+}
+
+/* ---------- boot ---------- */
+function start(d){
+  load();
+  if(d&&d.S&&!dayKeys().length&&!S.clients.length){S=d.S;if(d.ui)ui=d.ui}
+  window.addEventListener("hashchange",route);
+  route();
+}
+if(window.claude&&window.claude.hot&&window.claude.hot.ready)window.claude.hot.ready(start);else start(null);
+if("serviceWorker" in navigator&&location.protocol.startsWith("http"))navigator.serviceWorker.register("sw.js").catch(()=>{});
+})();
+</script>
+</body>
+</html>
