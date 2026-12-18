@@ -492,7 +492,7 @@ function vClients(app){
     const q=key($("#cs").value);
     cb.innerHTML=S.clients.filter(c=>!q||key(c.name+c.addr+c.tel+c.mf).includes(q)).sort((a,b)=>a.name.localeCompare(b.name)).map(c=>{
       const b=bal[key(c.name)],due=b?b.rest:0;
-      return `<tr><td style="padding:6px"><b>${esc(c.name)}</b></td><td style="padding:6px">${esc(c.addr)}</td><td style="padding:6px">${esc(c.tel)}</td><td style="padding:6px">${esc(c.mf)}</td><td class="n" style="padding:6px">${c.price?f3(num(c.price)):""}</td><td style="padding:6px">${esc(c.pay)}</td><td class="n ${due>0.0005?"bad":""}" style="padding:6px">${due>0.0005?f3(due):"—"}</td><td style="white-space:nowrap"><button class="sm" data-e="${c.id}">Modifier</button> <button class="sm dng" data-d="${c.id}">✕</button></td></tr>`}).join("")||`<tr><td colspan="8" class="mute" style="padding:10px">Aucun client.</td></tr>`;
+      return `<tr><td style="padding:6px"><b>${esc(c.name)}</b></td><td style="padding:6px">${esc(c.addr)}</td><td style="padding:6px">${c.tel?`<a href="tel:${esc(c.tel.replace(/[^\d+]/g,""))}" title="Appeler">📞 ${esc(c.tel)}</a>`:""}</td><td style="padding:6px">${esc(c.mf)}</td><td class="n" style="padding:6px">${c.price?f3(num(c.price)):""}</td><td style="padding:6px">${esc(c.pay)}</td><td class="n ${due>0.0005?"bad":""}" style="padding:6px">${due>0.0005?f3(due):"—"}</td><td style="white-space:nowrap"><button class="sm" data-e="${c.id}">Modifier</button> <button class="sm dng" data-d="${c.id}">✕</button></td></tr>`}).join("")||`<tr><td colspan="8" class="mute" style="padding:10px">Aucun client.</td></tr>`;
   }
   list();
   $("#cs").oninput=list;
