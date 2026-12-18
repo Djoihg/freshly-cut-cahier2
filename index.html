@@ -83,15 +83,14 @@ function load(){
   try{raw=localStorage.getItem(KEY)}catch(e){}
   if(!raw&&mem)raw=mem;
   if(raw){try{const o=JSON.parse(raw);if(o&&o.days)S=Object.assign(base(),o)}catch(e){}}
-  else S.clients=SEED.map(c=>Object.assign({id:uid(),mf:"",price:"",pay:"Comptant"},c));
 }
-const SEED=[{name:"Calypso",addr:"Marina-Monastir",tel:"94369225"},{name:"Déchets 1",addr:"Bouhjar",tel:"27167815"},{name:"LiliFood (wissem)",addr:"Bannen",tel:"51600131"},{name:"Omar",addr:"Sayada",tel:"53470590"},{name:"Régal ( Elmi)",addr:"Monastir",tel:"55000292"},{name:"The Captain",addr:"Marina-Monastir",tel:"26175334"},{name:"The Wise",addr:"Ksar Hellal",tel:"52555400"},{name:"Tour Falaise",addr:"Falaise-Monastir",tel:"97317663"}];
 let saveT=null;
 function save(){
   clearTimeout(saveT);
   saveT=setTimeout(()=>{
     const s=JSON.stringify(S);mem=s;
     try{localStorage.setItem(KEY,s)}catch(e){}
+    cloudPush();
   },200);
 }
 const uid=()=>Math.random().toString(36).slice(2,9);
@@ -602,7 +601,7 @@ function vTools(app){
    <div id="mw"></div>
    <p class="mute">Dose courante 5 g/L, maximum 10 g/L. Trempage 1 à 3 min puis rinçage à l'eau propre. Solution à changer chaque jour.</p></div>
   <div class="card"><h2>Sauvegarde des données</h2>
-   <div class="warn">Les données sont enregistrées dans ce navigateur. Faites une sauvegarde régulière (ex. chaque fin de semaine) : si vous videz le navigateur ou changez d'appareil, elles sont perdues.</div>
+   <div class="warn">Les données sont synchronisées dans votre compte. Une sauvegarde fichier reste utile en plus.</div>
    <div class="row"><button class="pri" id="bdl">Télécharger la sauvegarde (.json)</button><button id="bcp">Copier la sauvegarde</button>
    <label style="margin:0"><span class="mute">Restaurer depuis un fichier :</span> <input type="file" id="bfile" accept=".json,application/json"></label></div>
    <div style="margin-top:12px"><label>Ou coller une sauvegarde ici puis restaurer</label><textarea id="bta" rows="3"></textarea>
@@ -610,6 +609,7 @@ function vTools(app){
   <div class="card"><h2>Exporter en CSV</h2>
    <div class="row"><button id="cdl">Livraisons (toutes dates)</button><button id="ccp">Copier le CSV</button></div>
    <p class="mute">Colonnes : date, BL, client, kg, prix/kg, montant, livreur, payé, reçu, reste.</p></div>
+  <div class="card"><h2>Compte</h2><p class="mute">Connecté : ${esc(sess?sess.email:"")} · données synchronisées en ligne.</p><button id="lo">Se déconnecter</button></div>
   <div class="card"><h2>Zone dangereuse</h2><button class="dng" id="wipe">Tout effacer</button></div>`;
   const calc=()=>{const l=num($("#ml").value),d=num($("#md").value);$("#mr").value=f1(l*d)+" g";
     $("#mw").innerHTML=d>10?`<div class="warn" style="margin-top:8px">⚠ Dose supérieure au maximum de 10 g/L.</div>`:""};
@@ -622,6 +622,7 @@ function vTools(app){
   const cp=async t=>{try{await navigator.clipboard.writeText(t);toast("Copié")}catch(e){$("#bta").value=t;$("#bta").select();toast("Copie bloquée : texte placé dans la zone ci-dessous")}};
   $("#bdl").onclick=()=>dl(json(),"cahier-freshly-cut-"+today()+".json","application/json");
   $("#bcp").onclick=()=>cp(json());
+  $("#lo").onclick=logout;
   $("#cdl").onclick=()=>dl("\ufeff"+csv(),"livraisons-"+today()+".csv","text/csv");
   $("#ccp").onclick=()=>cp(csv());
   const restore=txt=>{try{const o=JSON.parse(txt);if(!o||typeof o.days!=="object")throw 0;S=Object.assign(base(),o);save();toast("Sauvegarde restaurée");render()}catch(e){toast("Fichier invalide")}};
@@ -630,12 +631,88 @@ function vTools(app){
   $("#wipe").onclick=function(){if(!confirmInline(this)){this.textContent="Cliquez encore pour tout effacer";return}S=base();save();toast("Données effacées");render()};
 }
 
+/* ---------- compte & synchro (Supabase) ---------- */
+const SB="https://hppwxvxozydrjuhkebzx.supabase.co",SBK="sb_publishable_nDAMoJ4Lxfbu-dffB7Hu5w_1AI1AUEG",SKEY="fc_session",DKEY="fc_dirty";
+let sess=null;try{sess=JSON.parse(localStorage.getItem(SKEY))}catch(e){}
+const setSess=o=>{sess=o;try{o?localStorage.setItem(SKEY,JSON.stringify(o)):localStorage.removeItem(SKEY)}catch(e){}};
+const toSess=j=>({access:j.access_token,refresh:j.refresh_token,exp:Date.now()/1000+(j.expires_in||3600),uid:j.user&&j.user.id,email:j.user&&j.user.email});
+async function sbFetch(path,opt={},auth=true){
+  const h=Object.assign({apikey:SBK,"Content-Type":"application/json"},opt.headers||{});
+  if(auth){
+    if(sess&&sess.exp-60<Date.now()/1000){
+      const r=await fetch(SB+"/auth/v1/token?grant_type=refresh_token",{method:"POST",headers:{apikey:SBK,"Content-Type":"application/json"},body:JSON.stringify({refresh_token:sess.refresh})});
+      if(r.ok){const j=await r.json();setSess(Object.assign(toSess(j),{uid:sess.uid,email:sess.email}))}
+      else if(r.status>=400&&r.status<500){setSess(null);throw new Error("auth")}
+    }
+    h.Authorization="Bearer "+(sess?sess.access:SBK);
+  }
+  return fetch(SB+path,Object.assign({},opt,{headers:h}));
+}
+let pushing=false,again=false,synced=false;
+async function cloudPush(){
+  if(!sess||!synced)return;
+  try{localStorage.setItem(DKEY,"1")}catch(e){}
+  if(pushing){again=true;return}
+  pushing=true;
+  try{
+    do{again=false;
+      const r=await sbFetch("/rest/v1/cahier?on_conflict=user_id",{method:"POST",headers:{Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify({user_id:sess.uid,data:S,updated_at:new Date().toISOString()})});
+      if(!r.ok)throw new Error("push");
+    }while(again);
+    try{localStorage.removeItem(DKEY)}catch(e){}
+  }catch(e){}
+  pushing=false;
+}
+async function cloudPull(){
+  await sbFetch("/rest/v1/rpc/init_cahier",{method:"POST",body:"{}"});
+  const r=await sbFetch("/rest/v1/cahier?select=data");
+  if(!r.ok)throw new Error("pull");
+  const a=await r.json();return a[0]&&a[0].data;
+}
+function loginScreen(msg){
+  $("#nav").innerHTML="";
+  $("#app").innerHTML=`<div class="card" style="max-width:420px;margin:20px auto"><h2>Connexion</h2>
+   <form id="lf" class="grid"><div><label>Email</label><input type="email" id="le" required autocomplete="username"></div>
+   <div><label>Mot de passe</label><input type="password" id="lp" required minlength="6" autocomplete="current-password"></div>
+   <div class="row"><button class="pri" type="submit">Se connecter</button><button type="button" id="ls">Créer un compte</button></div></form>
+   <p class="mute" id="lm">${msg||""}</p></div>`;
+  const go=async up=>{
+    const em=$("#le").value.trim(),pw=$("#lp").value,m=$("#lm");m.textContent="…";
+    try{
+      const r=await sbFetch(up?"/auth/v1/signup":"/auth/v1/token?grant_type=password",{method:"POST",body:JSON.stringify({email:em,password:pw})},false);
+      const j=await r.json();
+      if(!r.ok){m.textContent=j.msg||j.error_description||j.message||"Erreur";return}
+      if(!j.access_token){m.textContent="Compte créé. Vérifiez votre email pour confirmer, puis connectez-vous.";return}
+      setSess(toSess(j));start2()
+    }catch(e){m.textContent="Pas de connexion internet"}
+  };
+  $("#lf").onsubmit=e=>{e.preventDefault();go(false)};
+  $("#ls").onclick=()=>{if($("#lf").reportValidity())go(true)};
+}
+function logout(){
+  if(!confirm("Se déconnecter ? Les données de ce téléphone seront effacées (elles restent dans votre compte)."))return;
+  try{localStorage.removeItem(KEY);localStorage.removeItem(DKEY)}catch(e){}
+  setSess(null);S=base();location.hash="";location.reload();
+}
+async function start2(){
+  load();
+  try{
+    const dirty=localStorage.getItem(DKEY);
+    const c=await cloudPull();
+    synced=true;
+    if(dirty)await cloudPush();
+    else if(c&&c.days)S=Object.assign(base(),c);
+  }catch(e){if(e.message==="auth"){loginScreen("Session expirée, reconnectez-vous.");return}
+    try{synced=!!localStorage.getItem(KEY)}catch(x){}}
+  window.addEventListener("online",()=>{if(localStorage.getItem(DKEY))cloudPush()});
+  window.removeEventListener("hashchange",route);window.addEventListener("hashchange",route);
+  route();
+}
+
 /* ---------- boot ---------- */
 function start(d){
-  load();
-  if(d&&d.S&&!dayKeys().length&&!S.clients.length){S=d.S;if(d.ui)ui=d.ui}
-  window.addEventListener("hashchange",route);
-  route();
+  if(!sess){loginScreen();return}
+  start2();
 }
 if(window.claude&&window.claude.hot&&window.claude.hot.ready)window.claude.hot.ready(start);else start(null);
 if("serviceWorker" in navigator&&location.protocol.startsWith("http"))navigator.serviceWorker.register("sw.js").catch(()=>{});
