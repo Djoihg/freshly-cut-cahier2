@@ -83,7 +83,9 @@ function load(){
   try{raw=localStorage.getItem(KEY)}catch(e){}
   if(!raw&&mem)raw=mem;
   if(raw){try{const o=JSON.parse(raw);if(o&&o.days)S=Object.assign(base(),o)}catch(e){}}
+  else S.clients=SEED.map(c=>Object.assign({id:uid(),mf:"",price:"",pay:"Comptant"},c));
 }
+const SEED=[{name:"Calypso",addr:"Marina-Monastir",tel:"94369225"},{name:"Déchets 1",addr:"Bouhjar",tel:"27167815"},{name:"LiliFood (wissem)",addr:"Bannen",tel:"51600131"},{name:"Omar",addr:"Sayada",tel:"53470590"},{name:"Régal ( Elmi)",addr:"Monastir",tel:"55000292"},{name:"The Captain",addr:"Marina-Monastir",tel:"26175334"},{name:"The Wise",addr:"Ksar Hellal",tel:"52555400"},{name:"Tour Falaise",addr:"Falaise-Monastir",tel:"97317663"}];
 let saveT=null;
 function save(){
   clearTimeout(saveT);
