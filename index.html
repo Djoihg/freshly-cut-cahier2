@@ -64,7 +64,7 @@ tfoot td{font-weight:700;background:#f7f2e2;padding:7px 6px}
 <header><h1>CAHIER DE GESTION</h1><small>FRESHLY CUT POTATOES</small></header>
 <nav id="nav"></nav>
 <main id="app"></main>
-<footer style="text-align:center;padding:14px;font-size:12px;opacity:.55">Version 6</footer>
+<footer style="text-align:center;padding:14px;font-size:12px;opacity:.55">Version 7</footer>
 <div id="toast"></div>
 
 <script>
@@ -114,14 +114,16 @@ const key=s=>String(s||"").trim().toLowerCase();
 function newDay(){return{driver:"",pdt:"",frites:"",epl:"",rend:"",debut:"",fin_h:"",sol:null,debutStock:"",pertesStock:"",tMatin:"",tSoir:"",nett:null,stockPdt:"",obs:"",rows:[newRow(),newRow(),newRow()]}}
 function newRow(){return{id:uid(),bl:"",client:"",qty:"",price:"",driver:"",paid:null,recu:""}}
 const montant=r=>num(r.qty)*num(r.price);
-function recu(r){if(r.paid===true)return montant(r);return num(r.recu)}
+function recu(r){if(r.paid===true&&!r.re)return montant(r);return num(r.recu)}
 const reste=r=>Math.max(0,montant(r)-recu(r));
 const rowActive=r=>num(r.qty)>0||r.client.trim()!=="";
 
 function dayTotals(d){
   let kg=0,m=0,rc=0;
-  d.rows.forEach(r=>{if(!rowActive(r))return;kg+=num(r.qty);m+=montant(r);rc+=recu(r)});
-  return{kg,m,rc,rest:Math.max(0,m-rc)};
+  let sa=0,ta=0;
+  d.rows.forEach(r=>{if(!rowActive(r))return;kg+=num(r.qty);m+=montant(r);const x=recu(r);rc+=x;
+    const k=key(r.driver||d.driver);if(k.includes("salah"))sa+=x;else if(k.includes("tarek"))ta+=x});
+  return{kg,m,rc,sa,ta,rest:Math.max(0,m-rc)};
 }
 const dayKeys=()=>Object.keys(S.days).sort();
 function prevFin(date){
@@ -143,27 +145,37 @@ const hasData=d=>d&&(num(d.pdt)||num(d.frites)||d.rows.some(rowActive)||d.obs||d
 function monthAgg(y,m){ // m 0-based
   const pre=y+"-"+pad(m+1)+"-";
   const rows=[];
-  let T={pdt:0,fr:0,liv:0,fac:0,enc:0,rest:0};
+  let T={pdt:0,fr:0,liv:0,fac:0,enc:0,sa:0,ta:0,rest:0};
   dayKeys().filter(k=>k.startsWith(pre)&&hasData(S.days[k])).forEach(k=>{
     const d=S.days[k],t=dayTotals(d);
-    const r={date:k,pdt:num(d.pdt),fr:num(d.frites),liv:t.kg,fac:t.m,enc:t.rc,rest:t.rest};
+    const r={date:k,pdt:num(d.pdt),fr:num(d.frites),liv:t.kg,fac:t.m,enc:t.rc,sa:t.sa,ta:t.ta,rest:t.rest};
     rows.push(r);for(const x in T)T[x]+=r[x];
   });
   return{rows,T};
 }
-function unpaidBefore(dateStr){ // cumulative reste before date
-  let s=0;dayKeys().filter(k=>k<dateStr).forEach(k=>s+=dayTotals(S.days[k]).rest);return s;
+function unpaidBefore(dateStr){ // cumul facturé - cumul encaissé avant la date
+  let f=0,e=0;dayKeys().filter(k=>k<dateStr).forEach(k=>{const t=dayTotals(S.days[k]);f+=t.m;e+=t.rc});return Math.max(0,f-e);
 }
 function clientBalances(){
   const map={};
   dayKeys().forEach(k=>S.days[k].rows.forEach(r=>{
     if(!rowActive(r))return;
     const n=r.client.trim()||"(sans nom)",kk=key(n);
-    const o=map[kk]||(map[kk]={name:n,kg:0,fac:0,enc:0,rest:0,last:null,items:[]});
+    const o=map[kk]||(map[kk]={name:n,kg:0,fac:0,enc:0,rest:0,last:null,items:[],all:[]});
     o.kg+=num(r.qty);o.fac+=montant(r);o.enc+=recu(r);
-    const rs=reste(r);o.rest+=rs;if(!o.last||k>o.last)o.last=k;
-    if(rs>0.0005)o.items.push({date:k,row:r,rest:rs});
+    if(!o.last||k>o.last)o.last=k;
+    o.all.push({date:k,row:r});
   }));
+  Object.values(map).forEach(o=>{
+    let left=o.enc;
+    o.all.forEach(a=>{
+      const m=montant(a.row),take=Math.min(left,m);left-=take;
+      const rs=m-take;
+      if(rs>0.0005)o.items.push({date:a.date,row:a.row,rest:rs});
+    });
+    o.rest=Math.max(0,o.fac-o.enc);
+    delete o.all;
+  });
   return map;
 }
 function settle(name,amount){
@@ -173,7 +185,7 @@ function settle(name,amount){
   for(const it of b.items){
     if(left<=0.0004)break;
     const take=Math.min(left,it.rest);
-    it.row.recu=f3(recu(it.row)+take);
+    it.row.recu=f3(recu(it.row)+take);it.row.re=true;
     if(montant(it.row)-recu(it.row)<0.0005){it.row.paid=true}else it.row.paid=false;
     left-=take;
   }
@@ -298,7 +310,7 @@ function vJournal(app){
       <td class="n" data-c="m" style="width:90px;padding:3px 6px"></td>
       <td style="width:110px"><input type="text" data-r="driver" value="${esc(r.driver)}" placeholder="${esc(dd.driver)}"></td>
       <td style="width:120px;white-space:nowrap"><select data-r="paid"><option value="">—</option><option value="y"${r.paid===true?" selected":""}>Oui</option><option value="n"${r.paid===false?" selected":""}>Non</option></select></td>
-      <td class="n" style="width:105px"><input type="number" step="any" inputmode="decimal" data-r="recu" value="${esc(r.paid===true?f3(montant(r)):r.recu)}" ${r.paid===true?"readonly":""}></td>
+      <td class="n" style="width:105px"><input type="number" step="any" inputmode="decimal" data-r="recu" value="${esc(r.paid===true&&!r.re?f3(montant(r)):r.recu)}"></td>
       <td class="n" data-c="z" style="width:90px;padding:3px 6px"></td>
       <td style="width:34px"><button class="sm dng" data-del="${i}" title="Supprimer">✕</button></td></tr>`).join("");
     calc();
@@ -311,7 +323,7 @@ function vJournal(app){
       const z=tr.querySelector('[data-c="z"]');z.textContent=rowActive(r)?f3(reste(r)):"";
       z.className="n"+(rowActive(r)&&reste(r)>0.0005?" rest0":"");
       const ri=tr.querySelector('[data-r="recu"]');
-      if(r.paid===true&&document.activeElement!==ri)ri.value=f3(montant(r));
+      if(r.paid===true&&!r.re&&document.activeElement!==ri)ri.value=f3(montant(r));
       const col=drvColor(r.driver||dd.driver);ri.style.color=col;ri.style.fontWeight=col?"700":"";
     });
     const t=dayTotals(dd);
@@ -343,15 +355,21 @@ function vJournal(app){
       const tr=el.closest("tr"),r=dd.rows[+tr.dataset.i],f=el.dataset.r;
       if(f==="paid"){
         r.paid=el.value==="y"?true:el.value==="n"?false:null;
-        if(r.paid===true){r.recu=f3(montant(r))}
-        const ri=tr.querySelector('[data-r="recu"]');ri.readOnly=r.paid===true;ri.value=r.paid===true?f3(montant(r)):r.recu;
+        if(r.paid===true){r.recu="";r.re=false}
+        const ri=tr.querySelector('[data-r="recu"]');ri.value=r.paid===true?f3(montant(r)):r.recu;
       }else{
         r[f]=el.value;
         if(f==="client"&&e.type==="change"){
           const c=S.clients.find(c=>key(c.name)===key(el.value));
           if(c){if(!num(r.price)&&num(c.price)){r.price=c.price;tr.querySelector('[data-r="price"]').value=c.price}}
         }
-        if(f==="recu"&&r.paid===null&&num(el.value)>0){r.paid=false;tr.querySelector('[data-r="paid"]').value="n"}
+        if(f==="recu"){
+          r.re=true;
+          const ps=tr.querySelector('[data-r="paid"]');
+          if(r.paid===null&&num(el.value)>0){r.paid=false;ps.value="n"}
+          else if(r.paid===true&&num(el.value)<montant(r)-0.0005){r.paid=false;ps.value="n"}
+          else if(r.paid===false&&montant(r)>0&&num(el.value)>=montant(r)-0.0005){r.paid=true;ps.value="y"}
+        }
       }
       calc();save();
     }
@@ -558,9 +576,10 @@ function vMonth(app){
   const nextDay=iso(new Date(ui.year,ui.month+1,1));
   const carry=unpaidBefore(nextDay);
   app.innerHTML=`<div class="card"><h2>Récapitulatif du mois</h2>${monthPicker()}
-  <div class="tw" style="margin-top:12px"><table><thead><tr><th>Jour</th><th class="n">Pdt (kg)</th><th class="n">Frites (kg)</th><th class="n">Livré (kg)</th><th class="n">Facturé (DT)</th><th class="n">Encaissé (DT)</th><th class="n">Reste dû (DT)</th></tr></thead><tbody>
-   ${rows.map(r=>`<tr><td style="padding:5px 6px"><a href="#journal" data-go="${r.date}">${r.date.slice(8)}</a> <span class="mute">${dayName(r.date).slice(0,3)}</span></td><td class="n" style="padding:5px 6px">${f1(r.pdt)}</td><td class="n" style="padding:5px 6px">${f1(r.fr)}</td><td class="n" style="padding:5px 6px">${f1(r.liv)}</td><td class="n" style="padding:5px 6px">${f3(r.fac)}</td><td class="n" style="padding:5px 6px">${f3(r.enc)}</td><td class="n ${r.rest>0.0005?"bad":""}" style="padding:5px 6px">${f3(r.rest)}</td></tr>`).join("")||`<tr><td colspan="7" class="mute" style="padding:10px">Aucune donnée ce mois-ci.</td></tr>`}
-  </tbody><tfoot><tr><td>TOTAL DU MOIS</td><td class="n">${f1(T.pdt)}</td><td class="n">${f1(T.fr)}</td><td class="n">${f1(T.liv)}</td><td class="n">${f3(T.fac)}</td><td class="n">${f3(T.enc)}</td><td class="n">${f3(T.rest)}</td></tr></tfoot></table></div>
+  <div class="tw" style="margin-top:12px"><table><thead><tr><th>Jour</th><th class="n">Pdt (kg)</th><th class="n">Frites (kg)</th><th class="n">Livré (kg)</th><th class="n">Facturé (DT)</th><th class="n">Encaissé (DT)</th><th class="n" style="color:#ff8a80">dont Salah</th><th class="n" style="color:#a5d6a7">dont Tarek</th><th class="n">Reste dû (DT)</th></tr></thead><tbody>
+   ${rows.map(r=>`<tr><td style="padding:5px 6px"><a href="#journal" data-go="${r.date}">${r.date.slice(8)}</a> <span class="mute">${dayName(r.date).slice(0,3)}</span></td><td class="n" style="padding:5px 6px">${f1(r.pdt)}</td><td class="n" style="padding:5px 6px">${f1(r.fr)}</td><td class="n" style="padding:5px 6px">${f1(r.liv)}</td><td class="n" style="padding:5px 6px">${f3(r.fac)}</td><td class="n" style="padding:5px 6px">${f3(r.enc)}</td><td class="n" style="padding:5px 6px;color:#c62828;font-weight:700">${r.sa>0.0005?f3(r.sa):""}</td><td class="n" style="padding:5px 6px;color:#2e7d32;font-weight:700">${r.ta>0.0005?f3(r.ta):""}</td><td class="n ${r.rest>0.0005?"bad":""}" style="padding:5px 6px">${f3(r.rest)}</td></tr>`).join("")||`<tr><td colspan="7" class="mute" style="padding:10px">Aucune donnée ce mois-ci.</td></tr>`}
+  </tbody><tfoot><tr><td>TOTAL DU MOIS</td><td class="n">${f1(T.pdt)}</td><td class="n">${f1(T.fr)}</td><td class="n">${f1(T.liv)}</td><td class="n">${f3(T.fac)}</td><td class="n">${f3(T.enc)}</td><td class="n" style="color:#ff8a80;font-weight:700">${f3(T.sa)}</td><td class="n" style="color:#a5d6a7;font-weight:700">${f3(T.ta)}</td><td class="n">${f3(T.rest)}</td></tr></tfoot></table></div>
+  <p style="margin-top:10px">Encaissé chez <b style="color:#c62828">Salah : ${f3(T.sa)} DT</b> · chez <b style="color:#2e7d32">Tarek : ${f3(T.ta)} DT</b></p>
   <p style="margin-top:10px">Impayés à reporter au mois suivant : <b class="${carry>0.0005?"bad":""}">${f3(carry)} DT</b> <span class="mute">(cumul de tous les restes dus jusqu'à la fin du mois)</span></p></div>`;
   $("#pm").onchange=e=>{ui.month=+e.target.value;render()};
   $("#py").onchange=e=>{ui.year=+e.target.value||ui.year;render()};
