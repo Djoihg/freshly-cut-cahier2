@@ -72,7 +72,7 @@ tfoot td{font-weight:700;background:#fff4cc;padding:7px 6px}
 <header><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M6 30C6 14 20 6 40 6c0 18-10 30-26 30-3 0-6-2-8-6z" fill="#fff"/><path d="M10 38C20 26 28 20 36 12" stroke="#1b5e20" stroke-width="2.5" fill="none" stroke-linecap="round"/><path d="M26 36c2-8 8-14 18-16 0 10-8 18-18 16z" fill="#f6b92b"/></svg><div><h1>FRESHLY CUT POTATOES</h1><small>Cahier de gestion · Fraîches, coupées, prêtes à frire !</small></div></header>
 <nav id="nav"></nav>
 <main id="app"></main>
-<footer style="text-align:center;padding:14px;font-size:12px"><div style="opacity:.55">Version 21</div><div id="sync" style="margin-top:2px"></div></footer>
+<footer style="text-align:center;padding:14px;font-size:12px"><div style="opacity:.55">Version 22</div><div id="sync" style="margin-top:2px"></div></footer>
 <div id="toast"></div>
 
 <script>
@@ -534,7 +534,7 @@ function vClients(app){
     const q=key($("#cs").value);
     cb.innerHTML=S.clients.filter(c=>!q||key(c.name+c.addr+c.tel+c.mf).includes(q)).sort((a,b)=>a.name.localeCompare(b.name)).map(c=>{
       const b=bal[key(c.name)],due=b?b.rest:0;
-      return `<tr><td style="padding:6px"><b>${esc(c.name)}</b></td><td style="padding:6px">${esc(c.addr)}</td><td style="padding:6px">${c.tel?`<a href="tel:${esc(c.tel.replace(/[^\d+]/g,""))}" title="Appeler">📞 ${esc(c.tel)}</a>`:""}</td><td style="padding:6px">${esc(c.mf)}</td><td class="n" style="padding:6px">${c.price?f3(num(c.price)):""}</td><td style="padding:6px">${esc(c.pay)}</td><td class="n ${due>0.0005?"bad":""}" style="padding:6px">${due>0.0005?f3(due):"—"}</td><td style="white-space:nowrap"><button class="sm" data-e="${c.id}">Modifier</button> <button class="sm dng" data-d="${c.id}">✕</button></td></tr>`}).join("")||`<tr><td colspan="8" class="mute" style="padding:10px">Aucun client.</td></tr>`;
+      return `<tr><td style="padding:6px"><b>${esc(c.name)}</b></td><td style="padding:6px">${esc(c.addr)}</td><td style="padding:6px;white-space:nowrap">${c.tel?`<a href="tel:${esc(c.tel.replace(/[^\d+]/g,""))}" title="Appeler">📞 ${esc(c.tel)}</a>`:""}</td><td style="padding:6px">${esc(c.mf)}</td><td class="n" style="padding:6px">${c.price?f3(num(c.price)):""}</td><td style="padding:6px">${esc(c.pay)}</td><td class="n ${due>0.0005?"bad":""}" style="padding:6px">${due>0.0005?f3(due):"—"}</td><td style="white-space:nowrap"><button class="sm" data-e="${c.id}">Modifier</button> <button class="sm dng" data-d="${c.id}">✕</button></td></tr>`}).join("")||`<tr><td colspan="8" class="mute" style="padding:10px">Aucun client.</td></tr>`;
   }
   list();
   $("#cs").oninput=list;
