@@ -72,7 +72,7 @@ tfoot td{font-weight:700;background:#fff4cc;padding:7px 6px}
 <header><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M6 30C6 14 20 6 40 6c0 18-10 30-26 30-3 0-6-2-8-6z" fill="#fff"/><path d="M10 38C20 26 28 20 36 12" stroke="#1b5e20" stroke-width="2.5" fill="none" stroke-linecap="round"/><path d="M26 36c2-8 8-14 18-16 0 10-8 18-18 16z" fill="#f6b92b"/></svg><div><h1>FRESHLY CUT POTATOES</h1><small>Cahier de gestion · Fraîches, coupées, prêtes à frire !</small></div></header>
 <nav id="nav"></nav>
 <main id="app"></main>
-<footer style="text-align:center;padding:14px;font-size:12px;opacity:.55">Version 13</footer>
+<footer style="text-align:center;padding:14px;font-size:12px;opacity:.55">Version 14</footer>
 <div id="toast"></div>
 
 <script>
@@ -94,14 +94,15 @@ function load(){
   if(raw){try{const o=JSON.parse(raw);if(o&&o.days)S=Object.assign(base(),o)}catch(e){}}
 }
 let saveT=null;
-function save(){
-  clearTimeout(saveT);
-  saveT=setTimeout(()=>{
-    const s=JSON.stringify(S);mem=s;
-    try{localStorage.setItem(KEY,s)}catch(e){}
-    cloudPush();
-  },200);
+function flush(){
+  clearTimeout(saveT);saveT=null;
+  const s=JSON.stringify(S);mem=s;
+  try{localStorage.setItem(KEY,s)}catch(e){}
+  cloudPush();
 }
+function save(){clearTimeout(saveT);saveT=setTimeout(flush,200)}
+addEventListener("pagehide",()=>{if(saveT)flush()});
+document.addEventListener("visibilitychange",()=>{if(document.hidden){if(saveT)flush()}else resync()});
 const uid=()=>Math.random().toString(36).slice(2,9);
 
 /* ---------- helpers ---------- */
@@ -565,7 +566,7 @@ function vUnpaid(app){
    ${bal.length?bal.map(b=>`<div class="card" style="background:#fafaf7">
      <div class="row" style="justify-content:space-between"><div><b>${esc(b.name)}</b><div class="mute">${b.items.length} livraison(s) impayée(s) · depuis le ${fmtDate(b.items.slice().sort((a,c)=>a.date<c.date?-1:1)[0].date)}</div></div><div class="bad" style="font-size:20px;font-weight:700">${f3(b.rest)} DT</div></div>
      <div class="tw"><table style="min-width:400px;margin:8px 0"><thead><tr><th>Date</th><th>N° BL</th><th class="n">Montant</th><th class="n">Reçu</th><th class="n">Reste</th></tr></thead><tbody>
-      ${b.items.sort((a,c)=>a.date<c.date?-1:1).map(it=>`<tr><td style="padding:4px 6px">${fmtDate(it.date)}</td><td style="padding:4px 6px">${esc(it.row.bl)}</td><td class="n" style="padding:4px 6px">${f3(montant(it.row))}</td><td class="n" style="padding:4px 6px">${f3(recu(it.row))}</td><td class="n bad" style="padding:4px 6px">${f3(it.rest)}</td></tr>`).join("")}</tbody></table></div>
+      ${b.items.sort((a,c)=>a.date<c.date?-1:1).map(it=>`<tr><td style="padding:4px 6px">${fmtDate(it.date)}</td><td style="padding:4px 6px">${esc(it.row.bl)}</td><td class="n" style="padding:4px 6px">${f3(montant(it.row))}</td><td class="n" style="padding:4px 6px">${f3(montant(it.row)-it.rest)}</td><td class="n bad" style="padding:4px 6px">${f3(it.rest)}</td></tr>`).join("")}</tbody></table></div>
      <div class="row"><div><label>Paiement reçu (DT)</label><input type="number" step="0.001" data-amt="${esc(key(b.name))}" style="width:140px"></div><button class="pri" data-pay="${esc(b.name)}" data-k="${esc(key(b.name))}">Encaisser</button><button data-all="${esc(b.name)}" data-v="${f3(b.rest)}">Tout encaisser</button></div>
    </div>`).join(""):`<p class="mute">Aucun impayé.</p>`}
    <p class="mute">Un paiement est imputé sur les livraisons les plus anciennes en premier et met à jour les journaux concernés.</p>
@@ -699,8 +700,8 @@ async function cloudPush(){
   }catch(e){}
   pushing=false;
 }
-async function cloudPull(){
-  await sbFetch("/rest/v1/rpc/init_cahier",{method:"POST",body:"{}"});
+async function cloudPull(init){
+  if(init)await sbFetch("/rest/v1/rpc/init_cahier",{method:"POST",body:"{}"});
   const r=await sbFetch("/rest/v1/cahier?select=data");
   if(!r.ok)throw new Error("pull");
   const a=await r.json();return a[0]&&a[0].data;
@@ -709,7 +710,7 @@ function loginScreen(msg){
   $("#nav").innerHTML="";
   $("#app").innerHTML=`<div class="card" style="max-width:420px;margin:20px auto"><h2>Connexion</h2>
    <form id="lf" class="grid"><div><label>Identifiant</label><input type="text" id="le" required autocomplete="username" autocapitalize="none" autocorrect="off"></div>
-   <div><label>Mot de passe</label><input type="password" id="lp" required minlength="6" autocomplete="current-password"></div>
+   <div><label>Mot de passe</label><input type="password" id="lp" required minlength="6" autocomplete="current-password" autocapitalize="none" autocorrect="off"></div>
    <div class="row"><button class="pri" type="submit">Se connecter</button></div></form>
    <p class="mute" id="lm">${msg||""}</p></div>`;
   const go=async()=>{
@@ -723,7 +724,23 @@ function loginScreen(msg){
   };
   $("#lf").onsubmit=e=>{e.preventDefault();go()};
 }
-function logout(){
+const canon=o=>Array.isArray(o)?o.map(canon):o&&typeof o==="object"?Object.keys(o).sort().reduce((a,k)=>(a[k]=canon(o[k]),a),{}):o;
+async function resync(){
+  if(!sess||!synced||saveT||pushing||localStorage.getItem(DKEY))return;
+  const a=document.activeElement;if(a&&/^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName))return;
+  try{
+    const c=await cloudPull(false);
+    if(!c||!c.days||saveT||pushing||localStorage.getItem(DKEY))return;
+    if(JSON.stringify(canon(c))===JSON.stringify(canon(S)))return;
+    S=Object.assign(base(),c);try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
+    render();
+  }catch(e){}
+}
+async function logout(){
+  if(saveT)flush();
+  await cloudPush();
+  for(let i=0;i<50&&pushing;i++)await new Promise(r=>setTimeout(r,100));
+  if(localStorage.getItem(DKEY)){alert("Des changements ne sont pas encore envoyés en ligne. Connectez-vous à internet puis réessayez pour ne rien perdre.");return}
   if(!confirm("Se déconnecter ? Les données de ce téléphone seront effacées (elles restent dans votre compte)."))return;
   try{localStorage.removeItem(KEY);localStorage.removeItem(DKEY)}catch(e){}
   setSess(null);S=base();location.hash="";location.reload();
@@ -732,7 +749,7 @@ async function start2(){
   load();
   try{
     const dirty=localStorage.getItem(DKEY);
-    const c=await cloudPull();
+    const c=await cloudPull(true);
     synced=true;
     if(dirty)await cloudPush();
     else if(c&&c.days)S=Object.assign(base(),c);
