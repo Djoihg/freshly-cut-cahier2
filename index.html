@@ -72,7 +72,7 @@ tfoot td{font-weight:700;background:#fff4cc;padding:7px 6px}
 <header><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M6 30C6 14 20 6 40 6c0 18-10 30-26 30-3 0-6-2-8-6z" fill="#fff"/><path d="M10 38C20 26 28 20 36 12" stroke="#1b5e20" stroke-width="2.5" fill="none" stroke-linecap="round"/><path d="M26 36c2-8 8-14 18-16 0 10-8 18-18 16z" fill="#f6b92b"/></svg><div><h1>FRESHLY CUT POTATOES</h1><small>Cahier de gestion · Fraîches, coupées, prêtes à frire !</small></div></header>
 <nav id="nav"></nav>
 <main id="app"></main>
-<footer style="text-align:center;padding:14px;font-size:12px"><div style="opacity:.55">Version 21</div><div id="sync" style="margin-top:2px"></div></footer>
+<footer style="text-align:center;padding:14px;font-size:12px"><div style="opacity:.55">Version 23</div><div id="sync" style="margin-top:2px"></div></footer>
 <div id="toast"></div>
 
 <script>
@@ -534,7 +534,7 @@ function vClients(app){
     const q=key($("#cs").value);
     cb.innerHTML=S.clients.filter(c=>!q||key(c.name+c.addr+c.tel+c.mf).includes(q)).sort((a,b)=>a.name.localeCompare(b.name)).map(c=>{
       const b=bal[key(c.name)],due=b?b.rest:0;
-      return `<tr><td style="padding:6px"><b>${esc(c.name)}</b></td><td style="padding:6px">${esc(c.addr)}</td><td style="padding:6px">${c.tel?`<a href="tel:${esc(c.tel.replace(/[^\d+]/g,""))}" title="Appeler">📞 ${esc(c.tel)}</a>`:""}</td><td style="padding:6px">${esc(c.mf)}</td><td class="n" style="padding:6px">${c.price?f3(num(c.price)):""}</td><td style="padding:6px">${esc(c.pay)}</td><td class="n ${due>0.0005?"bad":""}" style="padding:6px">${due>0.0005?f3(due):"—"}</td><td style="white-space:nowrap"><button class="sm" data-e="${c.id}">Modifier</button> <button class="sm dng" data-d="${c.id}">✕</button></td></tr>`}).join("")||`<tr><td colspan="8" class="mute" style="padding:10px">Aucun client.</td></tr>`;
+      return `<tr><td style="padding:6px"><b>${esc(c.name)}</b></td><td style="padding:6px">${esc(c.addr)}</td><td style="padding:6px;white-space:nowrap">${c.tel?`<a href="tel:${esc(c.tel.replace(/[^\d+]/g,""))}" title="Appeler">📞 ${esc(c.tel)}</a>`:""}</td><td style="padding:6px">${esc(c.mf)}</td><td class="n" style="padding:6px">${c.price?f3(num(c.price)):""}</td><td style="padding:6px">${esc(c.pay)}</td><td class="n ${due>0.0005?"bad":""}" style="padding:6px">${due>0.0005?f3(due):"—"}</td><td style="white-space:nowrap"><button class="sm" data-e="${c.id}">Modifier</button> <button class="sm dng" data-d="${c.id}">✕</button></td></tr>`}).join("")||`<tr><td colspan="8" class="mute" style="padding:10px">Aucun client.</td></tr>`;
   }
   list();
   $("#cs").oninput=list;
@@ -647,10 +647,16 @@ function vTools(app){
   <div class="card"><h2>Exporter en CSV</h2>
    <div class="row"><button id="cdl">Livraisons (toutes dates)</button><button id="ccp">Copier le CSV</button></div>
    <p class="mute">Colonnes : date, BL, client, kg, prix/kg, montant, livreur, payé, reçu, reste.</p></div>
-  <div class="card"><h2>Compte</h2><p class="mute">Connecté : ${esc(sess?sess.email.replace("@cahier.app",""):"")} · données synchronisées en ligne.</p><button id="lo">Se déconnecter</button></div>
+  <div class="card"><h2>Compte</h2><p class="mute">Connecté : ${esc(sess?sess.email.replace("@cahier.app",""):"")} · données synchronisées en ligne.</p><button id="lo">Se déconnecter</button>
+   <details style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">Changer le mot de passe</summary>
+    <div style="margin-top:8px;max-width:320px"><label>Ancien mot de passe</label><input type="password" id="pwo" autocomplete="current-password" autocapitalize="none">
+    <label>Nouveau mot de passe (6 caractères minimum)</label><input type="password" id="pwn" autocomplete="new-password" autocapitalize="none">
+    <label>Confirmer le nouveau mot de passe</label><input type="password" id="pwc" autocomplete="new-password" autocapitalize="none">
+    <div class="row" style="margin-top:8px"><button class="pri" id="pwb">Changer</button></div></div></details></div>
   <div class="card"><h2>Sauvegardes automatiques en ligne</h2>
    <p class="mute" style="margin-top:0">Une copie de vos données est gardée chaque jour pendant 30 jours (l'état de la fin de journée). Choisissez un jour pour revenir en arrière.</p>
    <div class="row"><select id="bk" style="width:auto;min-width:150px"><option value="">…</option></select><button id="bkr">Restaurer ce jour</button></div></div>
+  <div id="adm"></div>
   <div class="card"><h2>Zone dangereuse</h2><button class="dng" id="wipe">Tout effacer</button></div>`;
   const json=()=>JSON.stringify(S,null,1);
   const csv=()=>{const L=[["date","bl","client","kg","prix_kg","montant","livreur","paye","recu","reste"]];
@@ -661,6 +667,44 @@ function vTools(app){
   $("#bdl").onclick=()=>dl(json(),"cahier-freshly-cut-"+today()+".json","application/json");
   $("#bcp").onclick=()=>cp(json());
   $("#lo").onclick=logout;
+  $("#pwb").onclick=async()=>{
+    const o=$("#pwo").value,n=$("#pwn").value,c=$("#pwc").value;
+    if(!o||!n)return toast("Remplissez les champs");
+    if(n.length<6)return toast("6 caractères minimum");
+    if(n!==c)return toast("Les deux mots de passe sont différents");
+    try{
+      const v=await fetch(SB+"/auth/v1/token?grant_type=password",{method:"POST",headers:{apikey:SBK,"Content-Type":"application/json"},body:JSON.stringify({email:sess.email,password:o})});
+      if(!v.ok)return toast("Ancien mot de passe incorrect");
+      const r=await sbFetch("/auth/v1/user",{method:"PUT",body:JSON.stringify({password:n})});
+      if(!r.ok)throw 0;
+      $("#pwo").value=$("#pwn").value=$("#pwc").value="";toast("Mot de passe changé");
+    }catch(e){toast("Connexion requise")}
+  };
+  (async()=>{const box=$("#adm");if(!box)return;try{
+    const a=await sbFetch("/rest/v1/rpc/is_admin",{method:"POST",body:"{}"});if(!a.ok||(await a.json())!==true)return;
+    const draw=async()=>{
+      const r=await sbFetch("/rest/v1/rpc/admin_list_users",{method:"POST",body:"{}"});if(!r.ok)throw 0;const u=await r.json();if(!box.isConnected)return;
+      const d=x=>x?fmtDate(String(x).slice(0,10)):"—";
+      box.innerHTML=`<div class="card"><h2>Administration · comptes (${u.length})</h2>
+       <p class="mute" style="margin-top:0">Les mots de passe ne sont jamais lisibles (ils sont stockés chiffrés). Vous pouvez en définir un nouveau pour un compte.</p>
+       <div class="tw"><table><thead><tr><th>Identifiant</th><th>Créé</th><th>Dernière connexion</th><th class="n">Clients</th><th class="n">Jours</th><th></th></tr></thead><tbody>
+       ${u.map(x=>`<tr><td><b>${esc(x.identifiant)}</b>${x.is_admin?' <span class="mute">(admin)</span>':""}</td><td>${d(x.created_at)}</td><td>${d(x.last_sign_in_at)}</td><td class="n">${x.clients}</td><td class="n">${x.jours}</td>
+        <td style="white-space:nowrap"><button data-pw="${esc(x.id)}" data-n="${esc(x.identifiant)}">Nouveau mot de passe</button> ${x.id===sess.uid?"":`<button class="dng" data-del="${esc(x.id)}" data-n="${esc(x.identifiant)}">Supprimer</button>`}</td></tr>`).join("")}
+       </tbody></table></div></div>`;
+      box.querySelectorAll("[data-pw]").forEach(b=>b.onclick=async()=>{
+        const n=b.dataset.n,p=prompt("Nouveau mot de passe pour « "+n+" » (6 caractères minimum) :");if(!p)return;
+        if(p.length<6)return toast("6 caractères minimum");
+        const r=await sbFetch("/rest/v1/rpc/admin_set_password",{method:"POST",body:JSON.stringify({uid:b.dataset.pw,pw:p})});
+        if(r.ok)alert("Mot de passe de « "+n+" » changé :\n"+p);else toast("Échec");
+      });
+      box.querySelectorAll("[data-del]").forEach(b=>b.onclick=async()=>{
+        const n=b.dataset.n;if(prompt("Supprimer le compte « "+n+" » et TOUTES ses données ?\nTapez son identifiant pour confirmer :")!==n)return;
+        const r=await sbFetch("/rest/v1/rpc/admin_delete_user",{method:"POST",body:JSON.stringify({uid:b.dataset.del})});
+        if(r.ok){toast("Compte supprimé");draw().catch(()=>{})}else toast("Échec");
+      });
+    };
+    await draw();
+  }catch(e){}})();
   $("#cdl").onclick=()=>dl("\ufeff"+csv(),"livraisons-"+today()+".csv","text/csv");
   $("#ccp").onclick=()=>cp(csv());
   const restore=txt=>{try{const o=JSON.parse(txt);if(!o||typeof o.days!=="object")throw 0;S=Object.assign(base(),o);save();toast("Sauvegarde restaurée");render()}catch(e){toast("Fichier invalide")}};
