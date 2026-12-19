@@ -4,20 +4,21 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cahier de gestion – Freshly Cut Potatoes</title>
-<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#4a4a48"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><link rel="apple-touch-icon" href="icon-192.png">
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#1b5e20"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><link rel="apple-touch-icon" href="icon-192.png">
 <meta name="claude:search" content="Application de gestion pour une activité de frites fraîches coupées : journal quotidien de production, stock et livraisons, liste de clients, suivi des impayés, récapitulatifs mensuels et trimestriels en dinars. Version numérique d'un cahier de gestion papier. Aussi appelée carnet de livraisons ou mini-ERP.">
 <style>
-:root{--bg:#f4f4f1;--card:#fff;--ink:#222;--mute:#6b6b66;--line:#d9d9d3;--head:#4a4a48;--acc:#d9a21b;--ok:#2e7d32;--bad:#c62828;--r:10px}
+:root{--bg:#f1f6ef;--card:#fff;--ink:#1d2a1d;--mute:#5f6f5f;--line:#d3dfd0;--head:#1b5e20;--acc:#f6b92b;--ok:#2e7d32;--bad:#c62828;--r:10px}
 *{box-sizing:border-box}
 body{margin:0;font:15px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
-header{background:var(--head);color:#fff;padding:12px 16px;display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
-header h1{margin:0;font-size:18px;letter-spacing:.5px}
-header small{opacity:.75}
+header{background:linear-gradient(135deg,#1b5e20,#2e7d32);color:#fff;padding:14px 16px 18px;display:flex;align-items:center;gap:12px;border-bottom:5px solid var(--acc);border-radius:0 0 22px 22px}
+header svg{flex:none;width:44px;height:44px}
+header h1{margin:0;font-size:22px;font-weight:900;font-style:italic;letter-spacing:.5px;line-height:1}
+header small{display:block;margin-top:4px;opacity:.9;font-size:12px}
 nav{display:flex;gap:4px;overflow-x:auto;background:#fff;border-bottom:1px solid var(--line);padding:6px 10px;position:sticky;top:0;z-index:5}
 nav a{padding:8px 12px;border-radius:8px;text-decoration:none;color:var(--ink);white-space:nowrap;font-weight:600;font-size:14px}
-nav a.on{background:var(--acc);color:#222}
+nav a.on{background:var(--head);color:#fff}
 main{max-width:1100px;margin:0 auto;padding:14px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin-bottom:14px}
+.card{background:var(--card);border:1px solid var(--line);border-top:3px solid var(--head);border-radius:var(--r);padding:14px;margin-bottom:14px}
 .card h2{margin:0 0 10px;font-size:13px;letter-spacing:.8px;text-transform:uppercase;color:var(--head)}
 .grid{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
 label{display:block;font-size:12px;color:var(--mute);margin-bottom:2px}
@@ -26,7 +27,7 @@ input[type=text],input[type=number],input[type=date],input[type=time],input[type
 input:focus,select:focus,textarea:focus{outline:2px solid var(--acc);border-color:var(--acc)}
 input[readonly]{background:#f1f1ee;color:#333}
 button{cursor:pointer;border:1px solid var(--line);background:#fff;border-radius:8px;padding:8px 12px;font-weight:600}
-button.pri{background:var(--acc);border-color:var(--acc)}
+button.pri{background:var(--head);border-color:var(--head);color:#fff}
 button.dng{color:var(--bad)}
 button.sm{padding:4px 8px;font-size:13px}
 .row{display:flex;gap:8px;align-items:end;flex-wrap:wrap}
@@ -37,9 +38,9 @@ td{border:1px solid var(--line);padding:3px;vertical-align:middle}
 td input,td select{border:0;padding:5px 4px;background:transparent;min-width:0}
 td.n,th.n{text-align:right}
 td.n input{text-align:right}
-tfoot td{font-weight:700;background:#f7f2e2;padding:7px 6px}
+tfoot td{font-weight:700;background:#fff4cc;padding:7px 6px}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
-.kpi{background:#faf8f0;border:1px solid var(--line);border-radius:var(--r);padding:10px}
+.kpi{background:#f4faf2;border:1px solid var(--line);border-radius:var(--r);padding:10px}
 .kpi b{display:block;font-size:22px}
 .kpi span{font-size:12px;color:var(--mute)}
 .bad{color:var(--bad)}.ok{color:var(--ok)}
@@ -53,7 +54,7 @@ tfoot td{font-weight:700;background:#f7f2e2;padding:7px 6px}
 .seg label{margin:0;padding:7px 12px;cursor:pointer;color:var(--ink);font-size:14px;background:#fff}
 .seg input{display:none}
 .seg input:checked+span{font-weight:700}
-.seg label:has(input:checked){background:var(--acc)}
+.seg label:has(input:checked){background:var(--head);color:#fff}
 #toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#222;color:#fff;padding:9px 16px;border-radius:8px;opacity:0;transition:.25s;pointer-events:none;z-index:20}
 #toast.on{opacity:1}
 @media(max-width:600px){main{padding:8px}.kpi b{font-size:18px}}
@@ -61,10 +62,10 @@ tfoot td{font-weight:700;background:#f7f2e2;padding:7px 6px}
 </style>
 </head>
 <body>
-<header><h1>CAHIER DE GESTION</h1><small>FRESHLY CUT POTATOES</small></header>
+<header><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M6 30C6 14 20 6 40 6c0 18-10 30-26 30-3 0-6-2-8-6z" fill="#fff"/><path d="M10 38C20 26 28 20 36 12" stroke="#1b5e20" stroke-width="2.5" fill="none" stroke-linecap="round"/><path d="M26 36c2-8 8-14 18-16 0 10-8 18-18 16z" fill="#f6b92b"/></svg><div><h1>FRESHLY CUT POTATOES</h1><small>Cahier de gestion · Fraîches, coupées, prêtes à frire !</small></div></header>
 <nav id="nav"></nav>
 <main id="app"></main>
-<footer style="text-align:center;padding:14px;font-size:12px;opacity:.55">Version 8</footer>
+<footer style="text-align:center;padding:14px;font-size:12px;opacity:.55">Version 9</footer>
 <div id="toast"></div>
 
 <script>
