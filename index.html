@@ -72,7 +72,7 @@ tfoot td{font-weight:700;background:#fff4cc;padding:7px 6px}
 <header><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M6 30C6 14 20 6 40 6c0 18-10 30-26 30-3 0-6-2-8-6z" fill="#fff"/><path d="M10 38C20 26 28 20 36 12" stroke="#1b5e20" stroke-width="2.5" fill="none" stroke-linecap="round"/><path d="M26 36c2-8 8-14 18-16 0 10-8 18-18 16z" fill="#f6b92b"/></svg><div><h1>FRESHLY CUT POTATOES</h1><small>Cahier de gestion · Fraîches, coupées, prêtes à frire !</small></div></header>
 <nav id="nav"></nav>
 <main id="app"></main>
-<footer style="text-align:center;padding:14px;font-size:12px"><div style="opacity:.55">Version 23</div><div id="sync" style="margin-top:2px"></div></footer>
+<footer style="text-align:center;padding:14px;font-size:12px"><div style="opacity:.55">Version 24</div><div id="sync" style="margin-top:2px"></div></footer>
 <div id="toast"></div>
 
 <script>
@@ -87,11 +87,30 @@ const TABS=[["accueil","Accueil"],["journal","Journal du jour"],["stock","Stock"
 function base(){return{clients:[],days:{},notes:{},buys:[],others:[],pdtInit:""}}
 let S=base();
 let mem=null;
+const DRE=/^\d{4}-\d{2}-\d{2}$/;
+function clean(o){ // remet en forme des données importées ou corrompues pour que l'appli ne plante jamais
+  const s=Object.assign(base(),o&&typeof o==="object"?o:{});
+  const arr=a=>(Array.isArray(a)?a:[]).filter(x=>x&&typeof x==="object");
+  s.clients=arr(s.clients).map(c=>Object.assign({id:uid(),addr:"",tel:"",mf:"",price:"",pay:"Comptant"},c,{name:String(c.name??"")}));
+  s.buys=arr(s.buys);s.others=arr(s.others);
+  if(!s.notes||typeof s.notes!=="object"||Array.isArray(s.notes))s.notes={};
+  if(typeof s.pdtInit!=="string"&&typeof s.pdtInit!=="number")s.pdtInit="";
+  if(!s.days||typeof s.days!=="object"||Array.isArray(s.days))s.days={};
+  Object.keys(s.days).forEach(k=>{
+    const d=s.days[k];
+    if(!DRE.test(k)||!d||typeof d!=="object"||Array.isArray(d)){delete s.days[k];return}
+    const nd=Object.assign(newDay(),d);
+    nd.obs=String(nd.obs??"");nd.driver=String(nd.driver??"");
+    nd.rows=arr(d.rows).map(r=>Object.assign(newRow(),r,{client:String(r.client??""),driver:String(r.driver??"")}));
+    s.days[k]=nd;
+  });
+  return s;
+}
 function load(){
   let raw=null;
   try{raw=localStorage.getItem(KEY)}catch(e){}
   if(!raw&&mem)raw=mem;
-  if(raw){try{const o=JSON.parse(raw);if(o&&o.days)S=Object.assign(base(),o)}catch(e){}}
+  if(raw){try{const o=JSON.parse(raw);if(o&&o.days)S=clean(o)}catch(e){}}
 }
 let saveT=null;
 function flush(){
@@ -707,7 +726,7 @@ function vTools(app){
   }catch(e){}})();
   $("#cdl").onclick=()=>dl("\ufeff"+csv(),"livraisons-"+today()+".csv","text/csv");
   $("#ccp").onclick=()=>cp(csv());
-  const restore=txt=>{try{const o=JSON.parse(txt);if(!o||typeof o.days!=="object")throw 0;S=Object.assign(base(),o);save();toast("Sauvegarde restaurée");render()}catch(e){toast("Fichier invalide")}};
+  const restore=txt=>{try{const o=JSON.parse(txt);if(!o||typeof o.days!=="object")throw 0;S=clean(o);save();toast("Sauvegarde restaurée");render()}catch(e){toast("Fichier invalide")}};
   $("#brs").onclick=()=>restore($("#bta").value);
   (async()=>{const sel=$("#bk");if(!sel)return;try{
     const r=await sbFetch("/rest/v1/cahier_backups?select=day&order=day.desc");if(!r.ok)throw 0;
@@ -780,7 +799,9 @@ function loginScreen(msg){
       const r=await sbFetch("/auth/v1/token?grant_type=password",{method:"POST",body:JSON.stringify({email:em,password:pw})},false);
       const j=await r.json();
       if(!r.ok){m.textContent=r.status===400?"Identifiant ou mot de passe incorrect":(j.msg||j.error_description||"Erreur");return}
-      setSess(toSess(j));start2()
+      const nj=toSess(j);let own=null;try{own=localStorage.getItem("fc_owner")}catch(e){}
+      if(own&&nj.uid&&own!==nj.uid){try{localStorage.removeItem(KEY);localStorage.removeItem(DKEY)}catch(e){}} // autre compte sur ce téléphone : ne jamais mélanger les données
+      setSess(nj);start2()
     }catch(e){m.textContent="Pas de connexion internet"}
   };
   $("#lf").onsubmit=e=>{e.preventDefault();go()};
@@ -793,7 +814,7 @@ async function resync(){
     const c=await cloudPull(false);
     if(!c||!c.days||saveT||pushing||localStorage.getItem(DKEY))return;
     if(JSON.stringify(canon(c))===JSON.stringify(canon(S)))return;
-    S=Object.assign(base(),c);try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
+    S=clean(c);try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
     render();
   }catch(e){}
 }
@@ -803,23 +824,25 @@ async function logout(){
   for(let i=0;i<50&&pushing;i++)await new Promise(r=>setTimeout(r,100));
   if(localStorage.getItem(DKEY)){alert("Des changements ne sont pas encore envoyés en ligne. Connectez-vous à internet puis réessayez pour ne rien perdre.");return}
   if(!confirm("Se déconnecter ? Les données de ce téléphone seront effacées (elles restent dans votre compte)."))return;
-  try{localStorage.removeItem(KEY);localStorage.removeItem(DKEY)}catch(e){}
+  try{localStorage.removeItem(KEY);localStorage.removeItem(DKEY);localStorage.removeItem("fc_owner")}catch(e){}
   setSess(null);S=base();location.hash="";location.reload();
 }
 async function start2(){
+  try{if(sess&&sess.uid)localStorage.setItem("fc_owner",sess.uid)}catch(e){}
   load();
   try{
     const dirty=localStorage.getItem(DKEY);
     const c=await cloudPull(true);
     synced=true;
     if(dirty)await cloudPush();
-    else if(c&&c.days)S=Object.assign(base(),c);
+    else if(c&&c.days)S=clean(c);
   }catch(e){if(e.message==="auth"){loginScreen("Session expirée, reconnectez-vous.");return}
     try{synced=!!localStorage.getItem(KEY)}catch(x){}}
   window.addEventListener("online",()=>{if(localStorage.getItem(DKEY))cloudPush()});
   syncUI();
   window.removeEventListener("hashchange",route);window.addEventListener("hashchange",route);
   lastDay=today();route();
+  if(!window.__rs)window.__rs=setInterval(()=>{if(!document.hidden)resync()},60000);
 }
 
 /* ---------- boot ---------- */
