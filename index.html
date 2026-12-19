@@ -72,7 +72,7 @@ tfoot td{font-weight:700;background:#fff4cc;padding:7px 6px}
 <header><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M6 30C6 14 20 6 40 6c0 18-10 30-26 30-3 0-6-2-8-6z" fill="#fff"/><path d="M10 38C20 26 28 20 36 12" stroke="#1b5e20" stroke-width="2.5" fill="none" stroke-linecap="round"/><path d="M26 36c2-8 8-14 18-16 0 10-8 18-18 16z" fill="#f6b92b"/></svg><div><h1>FRESHLY CUT POTATOES</h1><small>Cahier de gestion · Fraîches, coupées, prêtes à frire !</small></div></header>
 <nav id="nav"></nav>
 <main id="app"></main>
-<footer style="text-align:center;padding:14px;font-size:12px;opacity:.55">Version 14</footer>
+<footer style="text-align:center;padding:14px;font-size:12px"><div style="opacity:.55">Version 15</div><div id="sync" style="margin-top:2px"></div></footer>
 <div id="toast"></div>
 
 <script>
@@ -102,7 +102,9 @@ function flush(){
 }
 function save(){clearTimeout(saveT);saveT=setTimeout(flush,200)}
 addEventListener("pagehide",()=>{if(saveT)flush()});
-document.addEventListener("visibilitychange",()=>{if(document.hidden){if(saveT)flush()}else resync()});
+let lastDay=null;
+document.addEventListener("visibilitychange",()=>{if(document.hidden){if(saveT)flush()}else{
+  const t=today();if(lastDay&&lastDay!==t&&ui.date===lastDay){ui.date=t;ui.sd=t;if(sess&&synced)render()}lastDay=t;resync()}});
 const uid=()=>Math.random().toString(36).slice(2,9);
 
 /* ---------- helpers ---------- */
@@ -162,8 +164,13 @@ function monthAgg(y,m){ // m 0-based
   });
   return{rows,T};
 }
-function unpaidBefore(dateStr){ // cumul facturé - cumul encaissé avant la date
-  let f=0,e=0;dayKeys().filter(k=>k<dateStr).forEach(k=>{const t=dayTotals(S.days[k]);f+=t.m;e+=t.rc});return Math.max(0,f-e);
+function unpaidBefore(dateStr){ // impayés cumulés avant la date, par client (cohérent avec la page Impayés)
+  const m={};let loose=0;
+  dayKeys().filter(k=>k<dateStr).forEach(k=>S.days[k].rows.forEach(r=>{
+    if(!rowActive(r))return;
+    if(!r.client.trim()){loose+=reste(r);return}
+    const c=key(r.client);m[c]=(m[c]||0)+montant(r)-recu(r)}));
+  return Object.values(m).reduce((a,v)=>a+Math.max(0,v),loose);
 }
 function clientBalances(){
   const map={};
@@ -537,6 +544,7 @@ function vClients(app){
     const id=$("#cid").value,o={name:$("#cn").value.trim(),addr:$("#ca").value.trim(),tel:$("#ct").value.trim(),mf:$("#cm").value.trim(),price:$("#cp").value,pay:$("#cy").value};
     if(!o.name)return;
     if(id){const c=S.clients.find(c=>c.id===id);
+      if(S.clients.some(x=>x.id!==id&&key(x.name)===key(o.name))){toast("Ce client existe déjà");return}
       const old=c.name;Object.assign(c,o);
       if(key(old)!==key(o.name)){Object.values(S.days).forEach(d=>d.rows.forEach(r=>{if(key(r.client)===key(old))r.client=o.name}))}
     }else{
@@ -686,9 +694,12 @@ async function sbFetch(path,opt={},auth=true){
   return fetch(SB+path,Object.assign({},opt,{headers:h}));
 }
 let pushing=false,again=false,synced=false;
+function syncUI(){const e=$("#sync");if(!e)return;const d=!!localStorage.getItem(DKEY);
+  e.textContent=sess?(d?"● en attente de connexion — changements gardés sur ce téléphone":"● synchronisé"):"";e.style.color=d?"#c62828":"#2e7d32"}
 async function cloudPush(){
   if(!sess||!synced)return;
   try{localStorage.setItem(DKEY,"1")}catch(e){}
+  syncUI();
   if(pushing){again=true;return}
   pushing=true;
   try{
@@ -697,7 +708,11 @@ async function cloudPush(){
       if(!r.ok)throw new Error("push");
     }while(again);
     try{localStorage.removeItem(DKEY)}catch(e){}
-  }catch(e){}
+    syncUI();
+  }catch(e){
+    syncUI();
+    if(e&&e.message==="auth"){pushing=false;loginScreen("Session expirée : reconnectez-vous. Vos changements sont conservés.");return}
+  }
   pushing=false;
 }
 async function cloudPull(init){
@@ -756,8 +771,9 @@ async function start2(){
   }catch(e){if(e.message==="auth"){loginScreen("Session expirée, reconnectez-vous.");return}
     try{synced=!!localStorage.getItem(KEY)}catch(x){}}
   window.addEventListener("online",()=>{if(localStorage.getItem(DKEY))cloudPush()});
+  syncUI();
   window.removeEventListener("hashchange",route);window.addEventListener("hashchange",route);
-  route();
+  lastDay=today();route();
 }
 
 /* ---------- boot ---------- */
