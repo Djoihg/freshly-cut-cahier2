@@ -72,7 +72,7 @@ tfoot td{font-weight:700;background:#fff4cc;padding:7px 6px}
 <header><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M6 30C6 14 20 6 40 6c0 18-10 30-26 30-3 0-6-2-8-6z" fill="#fff"/><path d="M10 38C20 26 28 20 36 12" stroke="#1b5e20" stroke-width="2.5" fill="none" stroke-linecap="round"/><path d="M26 36c2-8 8-14 18-16 0 10-8 18-18 16z" fill="#f6b92b"/></svg><div><h1>FRESHLY CUT POTATOES</h1><small>Cahier de gestion · Fraîches, coupées, prêtes à frire !</small></div></header>
 <nav id="nav"></nav>
 <main id="app"></main>
-<footer style="text-align:center;padding:14px;font-size:12px"><div style="opacity:.55">Version 16</div><div id="sync" style="margin-top:2px"></div></footer>
+<footer style="text-align:center;padding:14px;font-size:12px"><div style="opacity:.55">Version 17</div><div id="sync" style="margin-top:2px"></div></footer>
 <div id="toast"></div>
 
 <script>
@@ -655,6 +655,9 @@ function vTools(app){
    <div class="row"><button id="cdl">Livraisons (toutes dates)</button><button id="ccp">Copier le CSV</button></div>
    <p class="mute">Colonnes : date, BL, client, kg, prix/kg, montant, livreur, payé, reçu, reste.</p></div>
   <div class="card"><h2>Compte</h2><p class="mute">Connecté : ${esc(sess?sess.email.replace("@cahier.app",""):"")} · données synchronisées en ligne.</p><button id="lo">Se déconnecter</button></div>
+  <div class="card"><h2>Sauvegardes automatiques en ligne</h2>
+   <p class="mute" style="margin-top:0">Une copie de vos données est gardée chaque jour pendant 30 jours (l'état de la fin de journée). Choisissez un jour pour revenir en arrière.</p>
+   <div class="row"><select id="bk" style="width:auto;min-width:150px"><option value="">…</option></select><button id="bkr">Restaurer ce jour</button></div></div>
   <div class="card"><h2>Zone dangereuse</h2><button class="dng" id="wipe">Tout effacer</button></div>`;
   const calc=()=>{const l=num($("#ml").value),d=num($("#md").value);$("#mr").value=f1(l*d)+" g";
     $("#mw").innerHTML=d>10?`<div class="warn" style="margin-top:8px">⚠ Dose supérieure au maximum de 10 g/L.</div>`:""};
@@ -672,6 +675,15 @@ function vTools(app){
   $("#ccp").onclick=()=>cp(csv());
   const restore=txt=>{try{const o=JSON.parse(txt);if(!o||typeof o.days!=="object")throw 0;S=Object.assign(base(),o);save();toast("Sauvegarde restaurée");render()}catch(e){toast("Fichier invalide")}};
   $("#brs").onclick=()=>restore($("#bta").value);
+  (async()=>{const sel=$("#bk");if(!sel)return;try{
+    const r=await sbFetch("/rest/v1/cahier_backups?select=day&order=day.desc");if(!r.ok)throw 0;
+    const a=await r.json();if(sel.isConnected)sel.innerHTML=a.length?a.map(x=>`<option value="${x.day}">${fmtDate(x.day)}</option>`).join(""):`<option value="">Aucune</option>`;
+  }catch(e){if(sel.isConnected)sel.innerHTML=`<option value="">Connexion requise</option>`}})();
+  $("#bkr").onclick=async function(){
+    const d=$("#bk").value;if(!d)return;
+    if(!this.dataset.sure){this.dataset.sure=1;this.textContent="Cliquez encore pour confirmer";setTimeout(()=>{if(this.isConnected){delete this.dataset.sure;this.textContent="Restaurer ce jour"}},3000);return}
+    try{const r=await sbFetch("/rest/v1/cahier_backups?select=data&day=eq."+encodeURIComponent(d));if(!r.ok)throw 0;
+      const a=await r.json();restore(JSON.stringify(a[0].data))}catch(e){toast("Connexion requise")}};
   $("#bfile").onchange=e=>{const f=e.target.files[0];if(f)f.text().then(restore)};
   $("#wipe").onclick=function(){if(!confirmInline(this)){this.textContent="Cliquez encore pour tout effacer";return}S=base();save();toast("Données effacées");render()};
 }
