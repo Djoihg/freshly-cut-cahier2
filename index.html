@@ -64,7 +64,7 @@ tfoot td{font-weight:700;background:#f7f2e2;padding:7px 6px}
 <header><h1>CAHIER DE GESTION</h1><small>FRESHLY CUT POTATOES</small></header>
 <nav id="nav"></nav>
 <main id="app"></main>
-<footer style="text-align:center;padding:14px;font-size:12px;opacity:.55">Version 7</footer>
+<footer style="text-align:center;padding:14px;font-size:12px;opacity:.55">Version 8</footer>
 <div id="toast"></div>
 
 <script>
@@ -290,9 +290,9 @@ function vJournal(app){
   </div>
   <div class="card"><h2>Livraisons</h2>
    <datalist id="clist">${names}</datalist>
-   <div class="tw"><table id="lt"><thead><tr><th>N° BL</th><th>Client</th><th class="n">Qté (kg)</th><th class="n">Prix/kg</th><th class="n">Montant</th><th>Livreur</th><th>Payé ?</th><th class="n">Reçu</th><th class="n">Reste</th><th></th></tr></thead>
+   <div class="tw"><table id="lt"><thead><tr><th style="min-width:210px">Client</th><th class="n">Qté (kg)</th><th class="n">Prix/kg</th><th class="n">Montant</th><th>Livreur</th><th>Payé ?</th><th class="n">Reçu</th><th class="n">Reste</th><th></th></tr></thead>
    <tbody></tbody>
-   <tfoot><tr><td colspan="2">TOTAL DU JOUR</td><td class="n" id="tk"></td><td></td><td class="n" id="tm"></td><td></td><td></td><td class="n" id="tr"></td><td class="n" id="tz"></td><td></td></tr></tfoot></table></div>
+   <tfoot><tr><td>TOTAL DU JOUR</td><td class="n" id="tk"></td><td></td><td class="n" id="tm"></td><td></td><td></td><td class="n" id="tr"></td><td class="n" id="tz"></td><td></td></tr></tfoot></table></div>
    <p class="leg" id="dtot" style="margin:10px 0 0"></p>
    <div class="row" style="margin-top:10px"><button id="addrow">+ Ligne</button><span class="mute">Cochez « Oui » seulement quand l'argent est reçu. Sinon « Non » et saisissez le montant déjà reçu (le reste dû est calculé).</span></div>
   </div>
@@ -303,8 +303,7 @@ function vJournal(app){
   function drawRows(){
     const dd=ensureDay(date);
     body.innerHTML=dd.rows.map((r,i)=>`<tr data-i="${i}">
-      <td style="width:80px"><input type="text" data-r="bl" value="${esc(r.bl)}"></td>
-      <td><input type="text" list="clist" data-r="client" value="${esc(r.client)}"></td>
+      <td style="min-width:210px"><input type="text" list="clist" data-r="client" value="${esc(r.client)}"></td>
       <td class="n" style="width:90px"><input type="number" step="any" inputmode="decimal" data-r="qty" value="${esc(r.qty)}"></td>
       <td class="n" style="width:90px"><input type="number" step="any" inputmode="decimal" data-r="price" value="${esc(r.price)}"></td>
       <td class="n" data-c="m" style="width:90px;padding:3px 6px"></td>
@@ -331,7 +330,7 @@ function vJournal(app){
     $("#tz").className="n"+(t.rest>0.0005?" rest0":"");
     const dt={salah:0,tarek:0,autre:0};
     dd.rows.forEach(r=>{if(!rowActive(r))return;const k=key(r.driver||dd.driver);dt[k.includes("salah")?"salah":k.includes("tarek")?"tarek":"autre"]+=recu(r)});
-    $("#dtot").innerHTML=`<b style="background:#c62828">Salah</b><span style="color:#c62828;font-weight:700">${f3(dt.salah)}</span> &nbsp; <b style="background:#2e7d32">Tarek</b><span style="color:#2e7d32;font-weight:700">${f3(dt.tarek)}</span>`+(dt.autre>0.0005?` &nbsp; <b style="background:#555">Autre</b>${f3(dt.autre)}`:"")+` &nbsp; <b style="background:#000">Reste non payé</b><span class="rest0">${f3(t.rest)}</span>`;
+    $("#dtot").innerHTML=`<div style="margin-bottom:6px"><b style="background:#000">Reste non payé</b><span class="rest0">${f3(t.rest)}</span></div><b style="background:#c62828">Salah</b><span style="color:#c62828;font-weight:700">${f3(dt.salah)}</span> &nbsp; <b style="background:#2e7d32">Tarek</b><span style="color:#2e7d32;font-weight:700">${f3(dt.tarek)}</span>`+(dt.autre>0.0005?` &nbsp; <b style="background:#555">Autre</b>${f3(dt.autre)}`:"");
     const p=num(dd.pdt),fr=num(dd.frites);
     $("#rend").value=p>0?f1(fr/p*100)+" %":"";
     const st=stockOf(date);
