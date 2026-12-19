@@ -65,7 +65,7 @@ tfoot td{font-weight:700;background:#fff4cc;padding:7px 6px}
 <header><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M6 30C6 14 20 6 40 6c0 18-10 30-26 30-3 0-6-2-8-6z" fill="#fff"/><path d="M10 38C20 26 28 20 36 12" stroke="#1b5e20" stroke-width="2.5" fill="none" stroke-linecap="round"/><path d="M26 36c2-8 8-14 18-16 0 10-8 18-18 16z" fill="#f6b92b"/></svg><div><h1>FRESHLY CUT POTATOES</h1><small>Cahier de gestion · Fraîches, coupées, prêtes à frire !</small></div></header>
 <nav id="nav"></nav>
 <main id="app"></main>
-<footer style="text-align:center;padding:14px;font-size:12px;opacity:.55">Version 11</footer>
+<footer style="text-align:center;padding:14px;font-size:12px;opacity:.55">Version 12</footer>
 <div id="toast"></div>
 
 <script>
@@ -254,7 +254,7 @@ function vJournal(app){
   <div class="card"><div class="row">
     <div><label>Date</label><input type="date" id="jd" value="${date}"></div>
     <button id="jprev">←</button><button id="jnext">→</button><button id="jtoday">Aujourd'hui</button>
-    <div style="flex:1;min-width:160px"><label>Livreur</label><select data-f="driver">${drvOpts(d.driver,"—")}</select></div>
+    <div style="flex:1;min-width:160px"><label>Livreur du jour</label><select data-f="driver">${drvOpts(d.driver,"—")}</select></div>
     <div><span class="pill" id="jday">${dayName(date)}</span></div>
   </div></div>
   <div class="grid" style="margin-bottom:14px">
@@ -291,7 +291,7 @@ function vJournal(app){
   </div>
   <div class="card"><h2>Livraisons</h2>
    <datalist id="clist">${names}</datalist>
-   <div class="tw"><table id="lt"><thead><tr><th style="min-width:150px">Client</th><th class="n">Qté (kg)</th><th class="n">Prix/kg</th><th class="n">Montant</th><th>Livreur</th><th>Payé ?</th><th class="n">Reçu</th><th class="n">Reste</th><th></th></tr></thead>
+   <div class="tw"><table id="lt" style="min-width:0"><thead><tr><th style="min-width:105px">Client</th><th class="n">Qté (kg)</th><th class="n">Prix/kg</th><th class="n">Montant</th><th>Livreur</th><th>Payé ?</th><th class="n">Reçu</th><th class="n">Reste</th><th></th></tr></thead>
    <tbody></tbody>
    <tfoot><tr><td>TOTAL DU JOUR</td><td class="n" id="tk"></td><td></td><td class="n" id="tm"></td><td></td><td></td><td class="n" id="tr"></td><td class="n" id="tz"></td><td></td></tr></tfoot></table></div>
    <p class="leg" id="dtot" style="margin:10px 0 0"></p>
@@ -304,10 +304,10 @@ function vJournal(app){
   function drawRows(){
     const dd=ensureDay(date);
     body.innerHTML=dd.rows.map((r,i)=>`<tr data-i="${i}">
-      <td style="min-width:150px"><input type="text" list="clist" data-r="client" value="${esc(r.client)}"></td>
-      <td class="n" style="width:90px"><input type="number" step="any" inputmode="decimal" data-r="qty" value="${esc(r.qty)}"></td>
-      <td class="n" style="width:90px"><input type="number" step="any" inputmode="decimal" data-r="price" value="${esc(r.price)}"></td>
-      <td class="n" data-c="m" style="width:90px;padding:3px 6px"></td>
+      <td style="min-width:105px"><input type="text" list="clist" data-r="client" value="${esc(r.client)}"></td>
+      <td class="n" style="width:68px"><input type="number" step="any" inputmode="decimal" data-r="qty" value="${esc(r.qty)}"></td>
+      <td class="n" style="width:84px"><input type="number" step="any" inputmode="decimal" data-r="price" value="${esc(r.price)}"></td>
+      <td class="n" data-c="m" style="width:80px;padding:3px 6px"></td>
       <td style="width:120px;min-width:110px"><select data-r="driver">${drvOpts(r.driver,dd.driver||"—")}</select></td>
       <td style="width:120px;white-space:nowrap"><select data-r="paid"><option value="">—</option><option value="y"${r.paid===true?" selected":""}>Oui</option><option value="n"${r.paid===false?" selected":""}>Non</option></select></td>
       <td class="n" style="width:105px"><input type="number" step="any" inputmode="decimal" data-r="recu" value="${esc(r.paid===true&&!r.re?f3(montant(r)):r.recu)}"></td>
@@ -317,16 +317,22 @@ function vJournal(app){
   }
   function calc(){
     const dd=ensureDay(date);
+    const run={};
+    dayKeys().filter(k=>k<date).forEach(k=>S.days[k].rows.forEach(r=>{if(!rowActive(r)||!r.client.trim())return;const c=key(r.client);run[c]=(run[c]||0)+montant(r)-recu(r)}));
+    const last={};let dayRest=0;
     [...body.children].forEach((tr,i)=>{
       const r=dd.rows[i];
       tr.querySelector('[data-c="m"]').textContent=rowActive(r)?f3(montant(r)):"";
-      const z=tr.querySelector('[data-c="z"]');z.textContent=rowActive(r)?f3(reste(r)):"";
-      z.className="n"+(rowActive(r)&&reste(r)>0.0005?" rest0":"");
+      let bal=reste(r);
+      if(rowActive(r)&&r.client.trim()){const c=key(r.client);run[c]=(run[c]||0)+montant(r)-recu(r);bal=Math.max(0,run[c]);last[c]=bal}
+      else if(rowActive(r))dayRest+=bal;
+      const z=tr.querySelector('[data-c="z"]');z.textContent=rowActive(r)?f3(bal):"";
+      z.className="n"+(rowActive(r)&&bal>0.0005?" rest0":"");
       const ri=tr.querySelector('[data-r="recu"]');
       if(r.paid===true&&!r.re&&document.activeElement!==ri)ri.value=f3(montant(r));
       const col=drvColor(r.driver||dd.driver);ri.style.color=col;ri.style.fontWeight=col?"700":"";const ds=tr.querySelector('[data-r="driver"]');ds.style.color=col;ds.style.fontWeight=col?"700":"";
     });
-    const t=dayTotals(dd);
+    const t=dayTotals(dd);Object.values(last).forEach(v=>dayRest+=v);t.rest=dayRest;
     $("#tk").textContent=f1(t.kg);$("#tm").textContent=f3(t.m);$("#tr").textContent=f3(t.rc);$("#tz").textContent=f3(t.rest);
     $("#tz").className="n"+(t.rest>0.0005?" rest0":"");
     const dt={salah:0,tarek:0,autre:0};
