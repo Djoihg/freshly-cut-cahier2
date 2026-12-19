@@ -37,6 +37,13 @@ th{background:var(--head);color:#fff;text-align:left;font-size:12px;padding:7px 
 td{border:1px solid var(--line);padding:3px;vertical-align:middle}
 td input,td select{border:0;padding:5px 4px;background:transparent;min-width:0}
 td.n,th.n{text-align:right}
+#lt{table-layout:fixed;width:791px;min-width:791px}
+#lt td:first-child input{font-size:13px;padding:5px 3px}
+#lt input[type=number]{-moz-appearance:textfield;appearance:textfield}#lt input[type=number]::-webkit-inner-spin-button,#lt input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+#lt th:first-child,#lt td:first-child{position:sticky;left:0;z-index:2;box-shadow:2px 0 0 var(--line)}
+#lt td:first-child{background:#fff}#lt th:first-child{background:var(--head)}#lt tfoot td:first-child{background:#fff4cc;font-size:12px}
+#lt select{padding-left:2px;padding-right:2px}
+#lt td[data-c]{padding:3px 6px;font-variant-numeric:tabular-nums}
 td.n input{text-align:right}
 tfoot td{font-weight:700;background:#fff4cc;padding:7px 6px}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
@@ -65,7 +72,7 @@ tfoot td{font-weight:700;background:#fff4cc;padding:7px 6px}
 <header><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M6 30C6 14 20 6 40 6c0 18-10 30-26 30-3 0-6-2-8-6z" fill="#fff"/><path d="M10 38C20 26 28 20 36 12" stroke="#1b5e20" stroke-width="2.5" fill="none" stroke-linecap="round"/><path d="M26 36c2-8 8-14 18-16 0 10-8 18-18 16z" fill="#f6b92b"/></svg><div><h1>FRESHLY CUT POTATOES</h1><small>Cahier de gestion · Fraîches, coupées, prêtes à frire !</small></div></header>
 <nav id="nav"></nav>
 <main id="app"></main>
-<footer style="text-align:center;padding:14px;font-size:12px;opacity:.55">Version 12</footer>
+<footer style="text-align:center;padding:14px;font-size:12px;opacity:.55">Version 13</footer>
 <div id="toast"></div>
 
 <script>
@@ -291,7 +298,7 @@ function vJournal(app){
   </div>
   <div class="card"><h2>Livraisons</h2>
    <datalist id="clist">${names}</datalist>
-   <div class="tw"><table id="lt" style="min-width:0"><thead><tr><th style="min-width:105px">Client</th><th class="n">Qté (kg)</th><th class="n">Prix/kg</th><th class="n">Montant</th><th>Livreur</th><th>Payé ?</th><th class="n">Reçu</th><th class="n">Reste</th><th></th></tr></thead>
+   <div class="tw"><table id="lt"><colgroup><col style="width:125px"><col style="width:74px"><col style="width:88px"><col style="width:92px"><col style="width:104px"><col style="width:84px"><col style="width:102px"><col style="width:86px"><col style="width:36px"></colgroup><thead><tr><th>Client</th><th class="n">Qté (kg)</th><th class="n">Prix/kg</th><th class="n">Montant</th><th>Livreur</th><th>Payé ?</th><th class="n">Reçu</th><th class="n">Reste</th><th></th></tr></thead>
    <tbody></tbody>
    <tfoot><tr><td>TOTAL DU JOUR</td><td class="n" id="tk"></td><td></td><td class="n" id="tm"></td><td></td><td></td><td class="n" id="tr"></td><td class="n" id="tz"></td><td></td></tr></tfoot></table></div>
    <p class="leg" id="dtot" style="margin:10px 0 0"></p>
@@ -304,15 +311,15 @@ function vJournal(app){
   function drawRows(){
     const dd=ensureDay(date);
     body.innerHTML=dd.rows.map((r,i)=>`<tr data-i="${i}">
-      <td style="min-width:105px"><input type="text" list="clist" data-r="client" value="${esc(r.client)}"></td>
-      <td class="n" style="width:68px"><input type="number" step="any" inputmode="decimal" data-r="qty" value="${esc(r.qty)}"></td>
-      <td class="n" style="width:84px"><input type="number" step="any" inputmode="decimal" data-r="price" value="${esc(r.price)}"></td>
-      <td class="n" data-c="m" style="width:80px;padding:3px 6px"></td>
-      <td style="width:120px;min-width:110px"><select data-r="driver">${drvOpts(r.driver,dd.driver||"—")}</select></td>
-      <td style="width:120px;white-space:nowrap"><select data-r="paid"><option value="">—</option><option value="y"${r.paid===true?" selected":""}>Oui</option><option value="n"${r.paid===false?" selected":""}>Non</option></select></td>
-      <td class="n" style="width:105px"><input type="number" step="any" inputmode="decimal" data-r="recu" value="${esc(r.paid===true&&!r.re?f3(montant(r)):r.recu)}"></td>
-      <td class="n" data-c="z" style="width:90px;padding:3px 6px"></td>
-      <td style="width:34px"><button class="sm dng" data-del="${i}" title="Supprimer">✕</button></td></tr>`).join("");
+      <td><input type="text" list="clist" data-r="client" value="${esc(r.client)}"></td>
+      <td class="n"><input type="number" step="any" inputmode="decimal" data-r="qty" value="${esc(r.qty)}"></td>
+      <td class="n"><input type="number" step="any" inputmode="decimal" data-r="price" value="${esc(r.price)}"></td>
+      <td class="n" data-c="m"></td>
+      <td><select data-r="driver">${drvOpts(r.driver,dd.driver||"—")}</select></td>
+      <td><select data-r="paid"><option value="">—</option><option value="y"${r.paid===true?" selected":""}>Oui</option><option value="n"${r.paid===false?" selected":""}>Non</option></select></td>
+      <td class="n"><input type="number" step="any" inputmode="decimal" data-r="recu" value="${esc(r.paid===true&&!r.re?f3(montant(r)):r.recu)}"></td>
+      <td class="n" data-c="z"></td>
+      <td><button class="sm dng" data-del="${i}" title="Supprimer">✕</button></td></tr>`).join("");
     calc();
   }
   function calc(){
