@@ -72,7 +72,7 @@ tfoot td{font-weight:700;background:#fff4cc;padding:7px 6px}
 <header><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M6 30C6 14 20 6 40 6c0 18-10 30-26 30-3 0-6-2-8-6z" fill="#fff"/><path d="M10 38C20 26 28 20 36 12" stroke="#1b5e20" stroke-width="2.5" fill="none" stroke-linecap="round"/><path d="M26 36c2-8 8-14 18-16 0 10-8 18-18 16z" fill="#f6b92b"/></svg><div><h1>FRESHLY CUT POTATOES</h1><small>Cahier de gestion · Fraîches, coupées, prêtes à frire !</small></div></header>
 <nav id="nav"></nav>
 <main id="app"></main>
-<footer style="text-align:center;padding:14px;font-size:12px"><div style="opacity:.55">Version 17</div><div id="sync" style="margin-top:2px"></div></footer>
+<footer style="text-align:center;padding:14px;font-size:12px"><div style="opacity:.55">Version 18</div><div id="sync" style="margin-top:2px"></div></footer>
 <div id="toast"></div>
 
 <script>
@@ -256,8 +256,6 @@ function vHome(app){
     ${bal.slice(0,8).map(b=>`<tr><td style="padding:6px">${esc(b.name)}</td><td style="padding:6px">${fmtDate(b.last)}</td><td class="n bad" style="padding:6px"><b>${f3(b.rest)}</b></td></tr>`).join("")}
     </tbody></table></div><p class="mute"><a href="#impayes">Voir tous les impayés →</a></p>`:`<p class="mute">Aucun impayé. 🎉</p>`}
   </div>
-  <div class="card"><h2>Rappel : solution métabisulfite</h2>
-    <p class="mute" style="margin:0">5 g/litre d'eau (max 10 g/L) · trempage 1 à 3 min puis rinçage à l'eau propre · changer la solution chaque jour · ne jamais mélanger avec vinaigre, citron ou acide · frites conservées entre 0 et 4 °C · contient des sulfites (allergène). Calculateur dans <a href="#outils">Outils</a>.</p>
   </div>`;
 }
 
@@ -639,12 +637,6 @@ function vQuarter(app){
 /* ---------- Outils & sauvegarde ---------- */
 function vTools(app){
   app.innerHTML=`
-  <div class="card"><h2>Calculateur métabisulfite</h2>
-   <div class="row"><div><label>Eau (litres)</label><input type="number" step="any" id="ml" value="10" style="width:110px"></div>
-   <div><label>Dose (g/L)</label><input type="number" step="any" id="md" value="5" style="width:90px"></div>
-   <div><label>Métabisulfite à peser</label><input type="text" id="mr" readonly style="width:140px;font-weight:700"></div></div>
-   <div id="mw"></div>
-   <p class="mute">Dose courante 5 g/L, maximum 10 g/L. Trempage 1 à 3 min puis rinçage à l'eau propre. Solution à changer chaque jour.</p></div>
   <div class="card"><h2>Sauvegarde des données</h2>
    <div class="warn">Les données sont synchronisées dans votre compte. Une sauvegarde fichier reste utile en plus.</div>
    <div class="row"><button class="pri" id="bdl">Télécharger la sauvegarde (.json)</button><button id="bcp">Copier la sauvegarde</button>
@@ -659,9 +651,6 @@ function vTools(app){
    <p class="mute" style="margin-top:0">Une copie de vos données est gardée chaque jour pendant 30 jours (l'état de la fin de journée). Choisissez un jour pour revenir en arrière.</p>
    <div class="row"><select id="bk" style="width:auto;min-width:150px"><option value="">…</option></select><button id="bkr">Restaurer ce jour</button></div></div>
   <div class="card"><h2>Zone dangereuse</h2><button class="dng" id="wipe">Tout effacer</button></div>`;
-  const calc=()=>{const l=num($("#ml").value),d=num($("#md").value);$("#mr").value=f1(l*d)+" g";
-    $("#mw").innerHTML=d>10?`<div class="warn" style="margin-top:8px">⚠ Dose supérieure au maximum de 10 g/L.</div>`:""};
-  $("#ml").oninput=$("#md").oninput=calc;calc();
   const json=()=>JSON.stringify(S,null,1);
   const csv=()=>{const L=[["date","bl","client","kg","prix_kg","montant","livreur","paye","recu","reste"]];
     dayKeys().forEach(k=>S.days[k].rows.filter(rowActive).forEach(r=>L.push([k,r.bl,r.client,num(r.qty),num(r.price),f3(montant(r)),r.driver||S.days[k].driver,r.paid===true?"Oui":r.paid===false?"Non":"",f3(recu(r)),f3(reste(r))])));
