@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 560" width="900" height="560">
+<defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1b5e20"/><stop offset="1" stop-color="#2e7d32"/></linearGradient></defs>
+<ellipse cx="450" cy="250" rx="425" ry="215" fill="#fff" stroke="#1b5e20" stroke-width="16"/>
+<ellipse cx="450" cy="250" rx="398" ry="188" fill="none" stroke="#2e7d32" stroke-width="3"/>
+<g font-family="'DejaVu Sans','Arial Black',Arial,sans-serif" font-weight="800" font-style="italic" fill="#1b5e20" text-anchor="middle">
+<text x="395" y="232" font-size="104" textLength="560" lengthAdjust="spacingAndGlyphs">FRESHLY CUT</text>
+<text x="425" y="352" font-size="124" textLength="620" lengthAdjust="spacingAndGlyphs">POTATOES</text></g>
+<g transform="translate(690 48) scale(2.6)"><path d="M6 30C6 14 20 6 40 6c0 18-10 30-26 30-3 0-6-2-8-6z" fill="url(#lg)" stroke="#fff" stroke-width="1.5"/><path d="M10 38C20 26 28 20 36 12" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M26 36c2-8 8-14 18-16 0 10-8 18-18 16z" fill="#2e7d32" stroke="#fff" stroke-width="1.5"/></g>
+<path d="M250 392C400 412 560 412 650 388" stroke="#f6b92b" stroke-width="10" fill="none" stroke-linecap="round"/>
+<text x="450" y="520" font-family="'DejaVu Sans',Arial,sans-serif" font-weight="700" font-style="italic" font-size="38" fill="#1b5e20" text-anchor="middle">Fraîches, coupées, prêtes à frire !</text>
+</svg>
