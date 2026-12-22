@@ -72,7 +72,7 @@ tfoot td{font-weight:700;background:#fff4cc;padding:7px 6px}
 <header><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M6 30C6 14 20 6 40 6c0 18-10 30-26 30-3 0-6-2-8-6z" fill="#fff"/><path d="M10 38C20 26 28 20 36 12" stroke="#1b5e20" stroke-width="2.5" fill="none" stroke-linecap="round"/><path d="M26 36c2-8 8-14 18-16 0 10-8 18-18 16z" fill="#f6b92b"/></svg><div><h1>FRESHLY CUT POTATOES</h1><small>Cahier de gestion · Fraîches, coupées, prêtes à frire !</small></div></header>
 <nav id="nav"></nav>
 <main id="app"></main>
-<footer style="text-align:center;padding:14px;font-size:12px"><div style="opacity:.55">Version 28</div><div id="sync" style="margin-top:2px"></div></footer>
+<footer style="text-align:center;padding:14px;font-size:12px"><div style="opacity:.55">Version 29</div><div id="sync" style="margin-top:2px"></div></footer>
 <div id="toast"></div>
 
 <script>
@@ -594,7 +594,7 @@ function vClients(app){
     if(id){const c=S.clients.find(c=>c.id===id);
       if(S.clients.some(x=>x.id!==id&&key(x.name)===key(o.name))){toast("Ce client existe déjà");return}
       const old=c.name;Object.assign(c,o);
-      if(key(old)!==key(o.name)){Object.values(S.days).forEach(d=>d.rows.forEach(r=>{if(key(r.client)===key(old))r.client=o.name}))}
+      if(key(old)!==key(o.name)){Object.values(S.days).forEach(d=>d.rows.forEach(r=>{if(key(r.client)===key(old))r.client=o.name}));S.effets.forEach(e=>{if(key(e.client)===key(old))e.client=o.name})}
     }else{
       if(S.clients.some(c=>key(c.name)===key(o.name))){toast("Ce client existe déjà");return}
       if(S.clients.length>=60)toast("Plus de 60 clients (limite du cahier papier, non bloquante)");
@@ -650,7 +650,7 @@ function effetBadge(e){
 function effetsStats(){
   const r={open:0,nOpen:0,late:0,nLate:0,week:0,nWeek:0,bad:0,nBad:0};
   S.effets.forEach(e=>{const m=num(e.montant);
-    if(eOpen(e)){r.open+=m;r.nOpen++;const d=DRE.test(e.echeance)?dleft(e):0;if(d<0){r.late+=m;r.nLate++}else if(d<=7){r.week+=m;r.nWeek++}}
+    if(eOpen(e)){r.open+=m;r.nOpen++;if(DRE.test(e.echeance)){const d=dleft(e);if(d<0){r.late+=m;r.nLate++}else if(d<=7){r.week+=m;r.nWeek++}}}
     else if(e.statut==="impaye"){r.bad+=m;r.nBad++}});
   return r;
 }
@@ -724,6 +724,7 @@ function vEffets(app){
     const get=k=>S.effets.find(x=>x.id===b.dataset[k]);
     if(b.dataset.enc){const e=get("enc");if(!e)return;
       if(!b.dataset.sure){b.dataset.sure=1;b.textContent="Confirmer ?";setTimeout(()=>{if(b.isConnected){delete b.dataset.sure;b.textContent="Encaisser"}},3000);return}
+      if(num(e.imp)>0){e.statut="encaisse";e.dateEnc=today();save();toast("Encaissé. Ce montant avait déjà été déduit des impayés");render();return}
       const used=settle(e.client,num(e.montant));e.statut="encaisse";e.imp=f3(used);e.dateEnc=today();save();
       toast(used>0.0005?f3(used)+" DT déduits des impayés de "+e.client:"Encaissé. Aucun impayé à déduire pour ce client");render();return}
     if(b.dataset.ed){const e=get("ed");if(!e)return;
@@ -768,15 +769,26 @@ function lettres(x){
 }
 function nextFNum(y){let m=0;S.factures.forEach(f=>{const q=String(f.num).split("-");if(q[0]===String(y)&&+q[1]>m)m=+q[1]});return y+"-"+String(m+1).padStart(4,"0")}
 function unbilled(name,from,to){
-  const out=[];
+  const out=[];out.skipped=0;
   dayKeys().filter(k=>k>=from&&k<=to).forEach(k=>S.days[k].rows.forEach(r=>{
-    if(!rowActive(r)||r.fact||key(r.client)!==key(name)||!(montant(r)>0))return;out.push({date:k,row:r})}));
+    if(!rowActive(r)||r.fact||key(r.client)!==key(name))return;
+    if(!(montant(r)>0)){if(num(r.qty)>0)out.skipped++;return}
+    out.push({date:k,row:r})}));
   return out;
 }
 function buildFacture(cl,items,tva,timbre){
-  const C=co(),rate=num(tva);
-  const lines=items.map(it=>{const pu=C.ttc?r3(num(it.row.price)/(1+rate/100)):num(it.row.price),q=num(it.row.qty);return{date:it.date,qty:q,pu,ht:r3(q*pu)}});
-  const ht=r3(lines.reduce((a,l)=>a+l.ht,0)),tvaAmt=r3(ht*rate/100),tim=timbre?1:0,ttc=r3(ht+tvaAmt+tim);
+  const C=co(),rate=num(tva),tim=timbre?1:0;
+  let lines,ht,tvaAmt;
+  if(C.ttc){ // prix du journal TTC : le total TTC reste exact, le HT et la TVA en découlent
+    const tot=r3(items.reduce((a,it)=>a+montant(it.row),0));
+    ht=r3(tot/(1+rate/100));tvaAmt=r3(tot-ht);
+    lines=items.map(it=>{const q=num(it.row.qty);return{date:it.date,qty:q,pu:r3(num(it.row.price)/(1+rate/100)),ht:r3(q*num(it.row.price)/(1+rate/100))}});
+    const diff=r3(ht-lines.reduce((a,l)=>a+l.ht,0));if(lines.length)lines[lines.length-1].ht=r3(lines[lines.length-1].ht+diff);
+  }else{
+    lines=items.map(it=>{const q=num(it.row.qty),pu=num(it.row.price);return{date:it.date,qty:q,pu,ht:r3(q*pu)}});
+    ht=r3(lines.reduce((a,l)=>a+l.ht,0));tvaAmt=r3(ht*rate/100);
+  }
+  const ttc=r3(ht+tvaAmt+tim);
   return{id:uid(),num:nextFNum(new Date().getFullYear()),date:today(),client:cl.name,addr:cl.addr||"",mf:cl.mf||"",tva:rate,timbre:tim,ht,tvaAmt,ttc,lettres:lettres(ttc),desig:C.desig||"Livraison",lines,annulee:false,
     ent:{name:C.name,addr:C.addr,tel:C.tel,mf:C.mf,rib:C.rib,foot:C.foot}};
 }
@@ -789,7 +801,7 @@ function renderFacture(f){
   const fit=(t,maxW,sz,bold)=>{g.font=(bold?"bold ":"")+sz+"px "+FONT;t=String(t);while(t.length>1&&g.measureText(t).width>maxW)t=t.slice(0,-2)+"…";return t};
   const E=f.ent||{},GREEN="#1b5e20";
   newPage();
-  T(E.name||"",M,y+36,40,true,"left",GREEN);y+=36;
+  T(fit(E.name||"",640,40,true),M,y+36,40,true,"left",GREEN);y+=36;
   [E.addr,E.tel&&("Tél : "+E.tel),E.mf&&("MF : "+E.mf)].filter(Boolean).forEach(l=>wrap(l,640,24).forEach(w=>{y+=34;T(w,M,y,24)}));
   T("FACTURE",W-M,M+44,54,true,"right",GREEN);T("N° "+f.num,W-M,M+92,32,true,"right");T("Date : "+fmtDate(f.date),W-M,M+132,26,false,"right");
   if(f.annulee)T("ANNULÉE",W-M,M+176,34,true,"right","#c62828");
@@ -839,7 +851,7 @@ function pdfFromJpegs(jp){
 }
 async function facturePdf(f){
   const cvs=renderFacture(f),jp=[];
-  for(const c of cvs){const b=await new Promise(r=>c.toBlob(r,"image/jpeg",.92));jp.push({data:new Uint8Array(await b.arrayBuffer()),w:c.width,h:c.height})}
+  for(const c of cvs){const b=await new Promise(r=>c.toBlob(r,"image/jpeg",.92));if(!b)throw new Error("jpeg");jp.push({data:new Uint8Array(await b.arrayBuffer()),w:c.width,h:c.height})}
   return{blob:pdfFromJpegs(jp),cvs};
 }
 function vFactures(app){
@@ -862,7 +874,9 @@ function vFactures(app){
   <div class="card"><h2>Factures émises</h2><div id="fl2"></div></div>`;
   const show=async f=>{
     const box=$("#fview");box.innerHTML=`<div class="card"><h2>Facture ${esc(f.num)}</h2><p class="mute">Préparation du PDF…</p></div>`;
-    const {blob,cvs}=await facturePdf(f);if(!box.isConnected)return;
+    let blob,cvs;
+    try{({blob,cvs}=await facturePdf(f))}catch(err){if(box.isConnected)box.innerHTML=`<div class="card"><h2>Facture ${esc(f.num)}</h2><p class="bad">Impossible de générer le PDF sur cet appareil. La facture est bien enregistrée : rouvrez-la depuis « Factures émises ».</p></div>`;return}
+    if(!box.isConnected)return;
     const name="Facture-"+f.num+".pdf",file=new File([blob],name,{type:"application/pdf"});
     box.innerHTML=`<div class="card"><h2>Facture ${esc(f.num)}</h2>
      <div class="row"><button class="pri" id="fdl">Télécharger le PDF</button><button id="fsh">Partager (WhatsApp…)</button></div>
@@ -891,13 +905,14 @@ function vFactures(app){
     if(!cl){toast("Choisissez un client de votre liste");return}
     if(!DRE.test(from)||!DRE.test(to)||from>to){toast("Vérifiez les dates");return}
     const items=unbilled(cl.name,from,to);
-    if(!items.length){$("#fprev").innerHTML=`<p class="mute">Aucune livraison non facturée pour ce client sur cette période.</p>`;pend=null;return}
+    if(!items.length){$("#fprev").innerHTML=`<p class="mute">Aucune livraison non facturée pour ce client sur cette période.</p>${items.skipped?`<p class="warn">${items.skipped} livraison(s) sans prix ne peuvent pas être facturées : complétez le prix dans le Journal du jour.</p>`:""}`;pend=null;return}
     pend=buildFacture(cl,items,$("#fv").value,$("#fk").checked);
     $("#fprev").innerHTML=`<div class="tw"><table><thead><tr><th>Date</th><th class="n">Qté (kg)</th><th class="n">P.U. HT</th><th class="n">Total HT</th></tr></thead><tbody>
       ${pend.lines.map(l=>`<tr><td style="padding:5px 6px">${fmtDate(l.date)}</td><td class="n" style="padding:5px 6px">${f1(l.qty)}</td><td class="n" style="padding:5px 6px">${f3(l.pu)}</td><td class="n" style="padding:5px 6px">${f3(l.ht)}</td></tr>`).join("")}
       </tbody></table></div>
       <p style="margin:10px 0 0">Total HT <b>${f3(pend.ht)}</b> · TVA ${pend.tva} % <b>${f3(pend.tvaAmt)}</b>${pend.timbre?` · Timbre <b>${f3(pend.timbre)}</b>`:""} · <b>Net à payer ${f3(pend.ttc)} DT</b></p>
       <p class="mute">${esc(pend.lettres)}.${C.ttc?" Les prix du journal sont traités comme TTC : le prix HT est calculé.":" Les prix du journal sont traités comme HT."}</p>
+      ${items.skipped?`<p class="warn">${items.skipped} livraison(s) sans prix ne sont pas incluses : complétez le prix dans le Journal du jour.</p>`:""}
       <div class="row"><button class="pri" id="fcr">Créer la facture n° ${esc(pend.num)}</button></div>`;
     $("#fcr").onclick=async()=>{
       if(!pend)return;const f=pend;pend=null;
