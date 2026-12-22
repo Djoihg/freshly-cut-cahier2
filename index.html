@@ -72,7 +72,7 @@ tfoot td{font-weight:700;background:#fff4cc;padding:7px 6px}
 <header><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M6 30C6 14 20 6 40 6c0 18-10 30-26 30-3 0-6-2-8-6z" fill="#fff"/><path d="M10 38C20 26 28 20 36 12" stroke="#1b5e20" stroke-width="2.5" fill="none" stroke-linecap="round"/><path d="M26 36c2-8 8-14 18-16 0 10-8 18-18 16z" fill="#f6b92b"/></svg><div><h1>FRESHLY CUT POTATOES</h1><small>Cahier de gestion · Fraîches, coupées, prêtes à frire !</small></div></header>
 <nav id="nav"></nav>
 <main id="app"></main>
-<footer style="text-align:center;padding:14px;font-size:12px"><div style="opacity:.55">Version 26</div><div id="sync" style="margin-top:2px"></div></footer>
+<footer style="text-align:center;padding:14px;font-size:12px"><div style="opacity:.55">Version 27</div><div id="sync" style="margin-top:2px"></div></footer>
 <div id="toast"></div>
 
 <script>
@@ -81,10 +81,10 @@ tfoot td{font-weight:700;background:#fff4cc;padding:7px 6px}
 const KEY="freshly_cut_v1";
 const MONTHS=["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"];
 const DAYS=["Dimanche","Lundi","Mardi","Mercredi","Jeudi","Vendredi","Samedi"];
-const TABS=[["accueil","Accueil"],["journal","Journal du jour"],["stock","Stock"],["clients","Clients"],["impayes","Impayés"],["mois","Récap mois"],["trimestre","Trimestre"],["outils","Outils & sauvegarde"]];
+const TABS=[["accueil","Accueil"],["journal","Journal du jour"],["stock","Stock"],["clients","Clients"],["impayes","Impayés"],["effets","Chèques & traites"],["mois","Récap mois"],["trimestre","Trimestre"],["outils","Outils & sauvegarde"]];
 
 /* ---------- state & storage ---------- */
-function base(){return{clients:[],days:{},notes:{},buys:[],others:[],pdtInit:"",drivers:[]}}
+function base(){return{clients:[],days:{},notes:{},buys:[],others:[],pdtInit:"",drivers:[],effets:[]}}
 let S=base();
 let mem=null;
 const DRE=/^\d{4}-\d{2}-\d{2}$/;
@@ -105,6 +105,7 @@ function clean(o){ // remet en forme des données importées ou corrompues pour 
     nd.rows=arr(d.rows).map(r=>Object.assign(newRow(),r,{client:String(r.client??""),driver:String(r.driver??"")}));
     s.days[k]=nd;
   });
+  s.effets=arr(s.effets).map(e=>Object.assign({id:uid(),num:"",banque:"",note:"",imp:0},e,{client:String(e.client??""),montant:String(e.montant??""),echeance:String(e.echeance??""),type:e.type==="traite"?"traite":"cheque",statut:EST[e.statut]?e.statut:"a_encaisser"}));
   if(had)s.drivers=s.drivers.map(x=>String(x).trim()).filter(Boolean);
   else{ // anciens comptes : la liste des livreurs vient de leurs données
     const L=[],seen={};const add=n=>{n=String(n||"").trim();const k=key(n);if(k&&!seen[k]){seen[k]=1;L.push(n)}};
@@ -249,7 +250,7 @@ function renderNav(){
 }
 function render(){
   const app=$("#app");
-  ({accueil:vHome,journal:vJournal,stock:vStock,clients:vClients,impayes:vUnpaid,mois:vMonth,trimestre:vQuarter,outils:vTools})[tab](app);
+  ({accueil:vHome,journal:vJournal,stock:vStock,clients:vClients,impayes:vUnpaid,effets:vEffets,mois:vMonth,trimestre:vQuarter,outils:vTools})[tab](app);
   if(window.claude&&window.claude.hot&&window.claude.hot.snapshot)window.claude.hot.snapshot(()=>({S,ui}));
 }
 
@@ -279,6 +280,14 @@ function vHome(app){
       <div class="kpi"><span>Total impayés (DT)</span><b class="${totalDue>0?"bad":""}">${f3(totalDue)}</b></div>
     </div>
   </div>
+  ${(()=>{const q=effetsStats();if(!q.nOpen&&!q.nBad)return"";
+    const nx=S.effets.filter(eOpen).sort((a,b)=>a.echeance<b.echeance?-1:1).slice(0,5);
+    return `<div class="card"><h2>Chèques &amp; traites à surveiller</h2>
+    <div class="kpis"><div class="kpi"><span>En retard (${q.nLate})</span><b class="${q.late>0?"bad":""}">${f3(q.late)}</b></div>
+     <div class="kpi"><span>Dans les 7 jours (${q.nWeek})</span><b>${f3(q.week)}</b></div>
+     <div class="kpi"><span>Total à encaisser (${q.nOpen})</span><b>${f3(q.open)}</b></div></div>
+    ${nx.length?`<div class="tw"><table style="margin-top:10px"><tbody>${nx.map(e=>`<tr><td style="padding:6px">${DRE.test(e.echeance)?fmtDate(e.echeance):"—"} ${effetBadge(e)}</td><td style="padding:6px">${e.type==="traite"?"Traite":"Chèque"} · <b>${esc(e.client)}</b></td><td class="n" style="padding:6px"><b>${f3(num(e.montant))}</b></td></tr>`).join("")}</tbody></table></div>`:""}
+    <p class="mute"><a href="#effets">Voir les chèques et traites →</a></p></div>`})()}
   <div class="card"><h2>Clients à relancer</h2>
     ${bal.length?`<div class="tw"><table><thead><tr><th>Client</th><th>Dernière livraison</th><th class="n">Reste dû (DT)</th></tr></thead><tbody>
     ${bal.slice(0,8).map(b=>`<tr><td style="padding:6px">${esc(b.name)}</td><td style="padding:6px">${fmtDate(b.last)}</td><td class="n bad" style="padding:6px"><b>${f3(b.rest)}</b></td></tr>`).join("")}
@@ -624,6 +633,103 @@ function vUnpaid(app){
       const used=settle(b.dataset.pay,amt);toast(f3(used)+" DT encaissés");render()}
     if(b.dataset.all){if(!confirmInline(b)){b.textContent="Confirmer ?";return}
       const used=settle(b.dataset.all,num(b.dataset.v)+0.001);toast(f3(used)+" DT encaissés");render()}
+  };
+}
+
+/* ---------- Chèques & traites ---------- */
+const EST={a_encaisser:"À encaisser",depose:"Déposé en banque",encaisse:"Encaissé",impaye:"Impayé / rejeté"};
+const eOpen=e=>e.statut==="a_encaisser"||e.statut==="depose";
+const dleft=e=>Math.round((parseISO(e.echeance)-parseISO(today()))/864e5);
+function effetBadge(e){
+  if(!eOpen(e)||!DRE.test(e.echeance))return "";
+  const d=dleft(e);
+  return d<0?`<span class="bad" style="font-weight:700">en retard de ${-d} j</span>`:d===0?`<span style="color:#ef6c00;font-weight:700">aujourd'hui</span>`:d<=7?`<span style="color:#ef6c00;font-weight:700">dans ${d} j</span>`:"";
+}
+function effetsStats(){
+  const r={open:0,nOpen:0,late:0,nLate:0,week:0,nWeek:0,bad:0,nBad:0};
+  S.effets.forEach(e=>{const m=num(e.montant);
+    if(eOpen(e)){r.open+=m;r.nOpen++;const d=DRE.test(e.echeance)?dleft(e):0;if(d<0){r.late+=m;r.nLate++}else if(d<=7){r.week+=m;r.nWeek++}}
+    else if(e.statut==="impaye"){r.bad+=m;r.nBad++}});
+  return r;
+}
+function vEffets(app){
+  const st=effetsStats();
+  app.innerHTML=`
+  <div class="card"><h2>Chèques &amp; traites</h2>
+   <div class="kpis">
+    <div class="kpi"><span>À encaisser (${st.nOpen})</span><b>${f3(st.open)}</b></div>
+    <div class="kpi"><span>En retard (${st.nLate})</span><b class="${st.late>0?"bad":""}">${f3(st.late)}</b></div>
+    <div class="kpi"><span>Dans les 7 jours (${st.nWeek})</span><b>${f3(st.week)}</b></div>
+    <div class="kpi"><span>Impayés / rejetés (${st.nBad})</span><b class="${st.bad>0?"bad":""}">${f3(st.bad)}</b></div>
+   </div></div>
+  <div class="card"><h2 id="eh">Ajouter un chèque ou une traite</h2>
+   <datalist id="elist">${S.clients.map(c=>`<option value="${esc(c.name)}">`).join("")}</datalist>
+   <form id="ef" class="grid">
+    <input type="hidden" id="eid">
+    <div><label>Type</label><select id="et"><option value="cheque">Chèque</option><option value="traite">Traite</option></select></div>
+    <div><label>Client</label><input type="text" id="ec" list="elist" required></div>
+    <div><label>Montant (DT)</label><input type="number" step="0.001" min="0" inputmode="decimal" id="em" required></div>
+    <div><label>Échéance</label><input type="date" id="ed" required></div>
+    <div><label>N° du chèque / de la traite</label><input type="text" id="en"></div>
+    <div><label>Banque</label><input type="text" id="eb"></div>
+    <div><label>Note</label><input type="text" id="eo"></div>
+    <div class="row" style="align-items:flex-end"><button class="pri" type="submit">Enregistrer</button><button type="button" id="ex">Annuler</button></div>
+   </form></div>
+  <div class="card"><h2>Liste</h2>
+   <div class="row" style="margin-bottom:8px"><select id="esf" style="width:auto;min-width:170px">
+     <option value="ouverts">À encaisser et déposés</option><option value="tous">Tous</option>
+     ${Object.keys(EST).map(k=>`<option value="${k}">${EST[k]}</option>`).join("")}</select>
+    <input type="text" id="eq" placeholder="Rechercher…" style="max-width:220px"></div>
+   <div id="eb2"></div>
+   <p class="mute">« Encaisser » enregistre l'argent reçu et le déduit des impayés du client. Changer le statut à la main ne touche pas aux impayés.</p></div>`;
+  $("#esf").value=ui.ef||"ouverts";$("#eq").value=ui.eq||"";
+  const draw=()=>{
+    const f=$("#esf").value,q=key($("#eq").value);ui.ef=f;ui.eq=$("#eq").value;
+    const L=S.effets.filter(e=>(f==="tous"||(f==="ouverts"?eOpen(e):e.statut===f))&&(!q||key(e.client+" "+e.num+" "+e.banque+" "+e.note).includes(q)))
+      .sort((a,b)=>(DRE.test(a.echeance)?a.echeance:"9999")<(DRE.test(b.echeance)?b.echeance:"9999")?-1:1);
+    $("#eb2").innerHTML=L.map(e=>{
+      const d=DRE.test(e.echeance)&&eOpen(e)?dleft(e):null;
+      const col=e.statut==="encaisse"?"#2e7d32":e.statut==="impaye"?"#c62828":d===null?"#bbb":d<0?"#c62828":d<=7?"#ef6c00":"#bbb";
+      return `<div class="ec" style="border:1px solid var(--line);border-left:5px solid ${col};border-radius:var(--r);padding:10px;margin-bottom:8px;background:#fff">
+       <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start">
+        <div style="min-width:0"><b class="nm" style="font-size:16px;overflow-wrap:anywhere">${esc(e.client)}</b>
+         <div class="mute">${e.type==="traite"?"Traite":"Chèque"}${[e.num&&"N° "+esc(e.num),esc(e.banque),esc(e.note)].filter(Boolean).map(x=>" · "+x).join("")}</div></div>
+        <div style="text-align:right;white-space:nowrap"><b style="font-size:18px">${f3(num(e.montant))}</b>
+         <div style="font-size:13px">${DRE.test(e.echeance)?fmtDate(e.echeance):"—"}</div><div style="font-size:13px">${effetBadge(e)}</div></div>
+       </div>
+       <div class="row" style="margin-top:8px;align-items:center">
+        <select data-s="${esc(e.id)}" style="width:auto">${Object.keys(EST).map(k=>`<option value="${k}"${k===e.statut?" selected":""}>${EST[k]}</option>`).join("")}</select>
+        ${num(e.imp)>0?`<span class="mute">imputé : ${f3(num(e.imp))}</span>`:""}
+        <span style="flex:1"></span>
+        ${eOpen(e)?`<button class="pri sm" data-enc="${esc(e.id)}">Encaisser</button>`:""}<button class="sm" data-ed="${esc(e.id)}">Modifier</button><button class="sm dng" data-dl="${esc(e.id)}">✕</button>
+       </div></div>`}).join("")||`<p class="mute" style="padding:6px">Aucun chèque ni traite ici.</p>`;
+  };
+  draw();$("#esf").onchange=draw;$("#eq").oninput=draw;
+  const reset=()=>{$("#ef").reset();$("#eid").value="";$("#eh").textContent="Ajouter un chèque ou une traite"};
+  $("#ex").onclick=reset;
+  $("#ef").onsubmit=ev=>{
+    ev.preventDefault();
+    const o={type:$("#et").value==="traite"?"traite":"cheque",client:$("#ec").value.trim(),montant:$("#em").value,echeance:$("#ed").value,num:$("#en").value.trim(),banque:$("#eb").value.trim(),note:$("#eo").value.trim()};
+    if(!o.client||!(num(o.montant)>0)||!DRE.test(o.echeance)){toast("Client, montant et échéance sont obligatoires");return}
+    const id=$("#eid").value;
+    if(id){const e=S.effets.find(x=>x.id===id);if(e)Object.assign(e,o)}
+    else S.effets.push(Object.assign({id:uid(),statut:"a_encaisser",imp:0},o));
+    save();toast("Enregistré");render();
+  };
+  $("#eb2").onchange=ev=>{const id=ev.target.dataset.s;if(!id)return;const e=S.effets.find(x=>x.id===id);if(!e)return;e.statut=ev.target.value;save();render()};
+  $("#eb2").onclick=ev=>{
+    const b=ev.target.closest("button");if(!b)return;
+    const get=k=>S.effets.find(x=>x.id===b.dataset[k]);
+    if(b.dataset.enc){const e=get("enc");if(!e)return;
+      if(!b.dataset.sure){b.dataset.sure=1;b.textContent="Confirmer ?";setTimeout(()=>{if(b.isConnected){delete b.dataset.sure;b.textContent="Encaisser"}},3000);return}
+      const used=settle(e.client,num(e.montant));e.statut="encaisse";e.imp=f3(used);e.dateEnc=today();save();
+      toast(used>0.0005?f3(used)+" DT déduits des impayés de "+e.client:"Encaissé. Aucun impayé à déduire pour ce client");render();return}
+    if(b.dataset.ed){const e=get("ed");if(!e)return;
+      $("#eid").value=e.id;$("#et").value=e.type;$("#ec").value=e.client;$("#em").value=e.montant;$("#ed").value=e.echeance;$("#en").value=e.num;$("#eb").value=e.banque;$("#eo").value=e.note;
+      $("#eh").textContent="Modifier";window.scrollTo({top:0,behavior:"smooth"});return}
+    if(b.dataset.dl){const e=get("dl");if(!e)return;
+      if(!b.dataset.sure){b.dataset.sure=1;b.textContent="Sûr ?";setTimeout(()=>{if(b.isConnected){delete b.dataset.sure;b.textContent="✕"}},2500);return}
+      S.effets=S.effets.filter(x=>x.id!==e.id);save();toast(num(e.imp)>0?"Supprimé. Le paiement déjà déduit des impayés reste enregistré":"Supprimé");render()}
   };
 }
 
