@@ -72,7 +72,7 @@ tfoot td{font-weight:700;background:#fff4cc;padding:7px 6px}
 <header><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M6 30C6 14 20 6 40 6c0 18-10 30-26 30-3 0-6-2-8-6z" fill="#fff"/><path d="M10 38C20 26 28 20 36 12" stroke="#1b5e20" stroke-width="2.5" fill="none" stroke-linecap="round"/><path d="M26 36c2-8 8-14 18-16 0 10-8 18-18 16z" fill="#f6b92b"/></svg><div><h1>FRESHLY CUT POTATOES</h1><small>Cahier de gestion · Fraîches, coupées, prêtes à frire !</small></div></header>
 <nav id="nav"></nav>
 <main id="app"></main>
-<footer style="text-align:center;padding:14px;font-size:12px"><div style="opacity:.55">Version 29</div><div id="sync" style="margin-top:2px"></div></footer>
+<footer style="text-align:center;padding:14px;font-size:12px"><div style="opacity:.55">Version 30</div><div id="sync" style="margin-top:2px"></div></footer>
 <div id="toast"></div>
 
 <script>
@@ -81,10 +81,10 @@ tfoot td{font-weight:700;background:#fff4cc;padding:7px 6px}
 const KEY="freshly_cut_v1";
 const MONTHS=["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"];
 const DAYS=["Dimanche","Lundi","Mardi","Mercredi","Jeudi","Vendredi","Samedi"];
-const TABS=[["accueil","Accueil"],["journal","Journal du jour"],["stock","Stock"],["clients","Clients"],["impayes","Impayés"],["effets","Chèques & traites"],["factures","Factures"],["mois","Récap mois"],["trimestre","Trimestre"],["outils","Outils & sauvegarde"]];
+const TABS=[["accueil","Accueil"],["journal","Journal du jour"],["stock","Stock"],["clients","Clients"],["impayes","Impayés"],["effets","Chèques & traites"],["factures","Factures"],["caisse","Caisse livreurs"],["mois","Récap mois"],["trimestre","Trimestre"],["outils","Outils & sauvegarde"]];
 
 /* ---------- state & storage ---------- */
-function base(){return{clients:[],days:{},notes:{},buys:[],others:[],pdtInit:"",drivers:[],effets:[],factures:[],company:{}}}
+function base(){return{clients:[],days:{},notes:{},buys:[],others:[],pdtInit:"",drivers:[],effets:[],factures:[],company:{},caisse:{}}}
 let S=base();
 let mem=null;
 const DRE=/^\d{4}-\d{2}-\d{2}$/;
@@ -108,6 +108,10 @@ function clean(o){ // remet en forme des données importées ou corrompues pour 
   s.effets=arr(s.effets).map(e=>Object.assign({id:uid(),num:"",banque:"",note:"",imp:0},e,{client:String(e.client??""),montant:String(e.montant??""),echeance:String(e.echeance??""),type:e.type==="traite"?"traite":"cheque",statut:EST[e.statut]?e.statut:"a_encaisser"}));
   s.factures=arr(s.factures).map(f=>Object.assign({id:uid(),num:"",date:"",client:"",addr:"",mf:"",tva:19,timbre:0,ht:0,tvaAmt:0,ttc:0,lettres:"",desig:"",annulee:false},f,{lines:arr(f.lines).map(l=>Object.assign({date:"",qty:0,pu:0,ht:0},l))}));
   if(!s.company||typeof s.company!=="object"||Array.isArray(s.company))s.company={};
+  if(!s.caisse||typeof s.caisse!=="object"||Array.isArray(s.caisse))s.caisse={};
+  Object.keys(s.caisse).forEach(d=>{const v=s.caisse[d];
+    if(!DRE.test(d)||!v||typeof v!=="object"||Array.isArray(v)){delete s.caisse[d];return}
+    Object.keys(v).forEach(k=>{const e=v[k];if(!e||typeof e!=="object"||Array.isArray(e))delete v[k];else{e.remis=String(e.remis??"");e.note=String(e.note??"")}})});
   if(had)s.drivers=s.drivers.map(x=>String(x).trim()).filter(Boolean);
   else{ // anciens comptes : la liste des livreurs vient de leurs données
     const L=[],seen={};const add=n=>{n=String(n||"").trim();const k=key(n);if(k&&!seen[k]){seen[k]=1;L.push(n)}};
@@ -252,7 +256,7 @@ function renderNav(){
 }
 function render(){
   const app=$("#app");
-  ({accueil:vHome,journal:vJournal,stock:vStock,clients:vClients,impayes:vUnpaid,effets:vEffets,factures:vFactures,mois:vMonth,trimestre:vQuarter,outils:vTools})[tab](app);
+  ({accueil:vHome,journal:vJournal,stock:vStock,clients:vClients,impayes:vUnpaid,effets:vEffets,factures:vFactures,caisse:vCaisse,mois:vMonth,trimestre:vQuarter,outils:vTools})[tab](app);
   if(window.claude&&window.claude.hot&&window.claude.hot.snapshot)window.claude.hot.snapshot(()=>({S,ui}));
 }
 
@@ -921,6 +925,59 @@ function vFactures(app){
       $("#fprev").innerHTML=`<p class="ok"><b>Facture ${esc(f.num)} créée.</b></p>`;list();await show(f);
     };
   };
+}
+
+/* ---------- Caisse livreurs ---------- */
+function caisseDay(d){ // par livreur : encaissé (journal) et remis (saisi) pour un jour
+  const t=S.days[d]?dayTotals(S.days[d]):{cash:{}},c=(S.caisse&&S.caisse[d])||{},out={};
+  Object.keys(t.cash).forEach(k=>{out[k]={enc:t.cash[k],remis:0,saisi:false,note:""}});
+  Object.keys(c).forEach(k=>{const o=out[k]||(out[k]={enc:0,remis:0,saisi:false,note:""});o.saisi=String(c[k].remis).trim()!=="";o.remis=num(c[k].remis);o.note=c[k].note||""});
+  return out;
+}
+function caisseBalances(){ // solde à récupérer par livreur : tout l'encaissé moins tout le remis, jours saisis ou non
+  const B={};
+  const days=new Set([...Object.keys(S.days),...Object.keys(S.caisse||{})]);
+  days.forEach(d=>{const r=caisseDay(d);Object.keys(r).forEach(k=>{const b=B[k]||(B[k]={enc:0,remis:0,open:0});b.enc+=r[k].enc;b.remis+=r[k].remis;if(!r[k].saisi&&r[k].enc>0.0005)b.open++})});
+  return B;
+}
+function vCaisse(app){
+  const D=allDrivers(),name=k=>{const f=D.find(x=>x.k===k);return f?f.name:k};
+  const d=DRE.test(ui.cd)?ui.cd:today();ui.cd=d;
+  const R=caisseDay(d),keys=Object.keys(R).sort((a,b)=>name(a).localeCompare(name(b)));
+  const B=caisseBalances(),bk=Object.keys(B).filter(k=>B[k].enc>0.0005||B[k].remis>0.0005).sort((a,b)=>name(a).localeCompare(name(b)));
+  const tot=Object.values(B).reduce((a,b)=>a+(b.enc-b.remis),0);
+  const sg=n=>"color:"+(n>0.0005?"#c62828":n<-0.0005?"#ef6c00":"#2e7d32");
+  app.innerHTML=`
+  <div class="card"><h2>Caisse livreurs</h2>
+   <p class="mute">Chaque soir : l'argent <b>encaissé</b> par chaque livreur (d'après le journal) et ce qu'il a <b>remis</b> en main propre. L'écart est ce qu'il vous doit encore.</p>
+   <div class="kpis"><div class="kpi"><span>Reste à récupérer (tous jours)</span><b class="${tot>0.0005?"bad":""}">${f3(tot)}</b></div></div></div>
+  <div class="card"><h2>Journée du</h2>
+   <div class="row" style="margin-bottom:10px"><input type="date" id="cdd" value="${d}" style="max-width:190px"><button class="sm" id="cdt">Aujourd'hui</button></div>
+   ${keys.length?keys.map(k=>{const o=R[k],col=drvColor(name(k),D)||"#444",ec=o.saisi?o.enc-o.remis:null;
+    return `<div style="border:1px solid var(--line);border-left:5px solid ${col};border-radius:var(--r);padding:10px;margin-bottom:8px;background:#fff">
+     <div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline"><b style="font-size:17px;color:${col}">${esc(name(k))}</b><span>Encaissé <b>${f3(o.enc)}</b> DT</span></div>
+     <div class="row" style="margin-top:8px;align-items:flex-end">
+      <div style="flex:1;min-width:120px"><label>Remis (DT)</label><input type="number" step="0.001" min="0" inputmode="decimal" data-r="${esc(k)}" value="${esc(R[k].saisi?String(o.remis):"")}" placeholder="${f3(o.enc)}"></div>
+      <div style="flex:2;min-width:140px"><label>Note</label><input type="text" data-n="${esc(k)}" value="${esc(o.note)}"></div></div>
+     <div style="margin-top:8px">${o.saisi?`Écart : <b style="${sg(ec)}" id="ec-${esc(k)}">${ec>0.0005?"manque "+f3(ec):ec<-0.0005?"en trop "+f3(-ec):"0.000 · compte juste"} DT</b>`:`<span class="mute">Pas encore saisi.</span> <button class="sm" data-all="${esc(k)}">Tout remis (${f3(o.enc)})</button>`}</div></div>`}).join(""):`<p class="mute">Aucun encaissement ce jour-là. Choisissez le livreur du jour et les montants reçus dans le Journal du jour.</p>`}
+  </div>
+  <div class="card"><h2>Solde par livreur (tous les jours)</h2>
+   ${bk.length?`<div class="tw"><table><thead><tr><th>Livreur</th><th class="n">Encaissé</th><th class="n">Remis</th><th class="n">Reste à récupérer</th><th class="n">Jours non saisis</th></tr></thead><tbody>
+   ${bk.map(k=>{const b=B[k],e=b.enc-b.remis,col=drvColor(name(k),D)||"#444";return `<tr><td style="padding:6px"><b style="color:${col}">${esc(name(k))}</b></td><td class="n" style="padding:6px">${f3(b.enc)}</td><td class="n" style="padding:6px">${f3(b.remis)}</td><td class="n" style="padding:6px;${sg(e)}"><b>${f3(e)}</b></td><td class="n" style="padding:6px">${b.open}</td></tr>`}).join("")}</tbody></table></div>
+   <p class="mute">Un jour non saisi compte comme « rien remis » : le montant encaissé reste dû. Saisissez les jours passés pour solder.</p>`:`<p class="mute">Aucun encaissement enregistré.</p>`}</div>`;
+  $("#cdd").onchange=e=>{if(DRE.test(e.target.value)){ui.cd=e.target.value;render()}};
+  $("#cdt").onclick=()=>{ui.cd=today();render()};
+  app.querySelectorAll("[data-r]").forEach(i=>i.onchange=()=>{
+    if(num(i.value)<0){toast("Montant négatif refusé");render();return}
+    const k=i.dataset.r;S.caisse[d]=S.caisse[d]||{};const e=S.caisse[d][k]||(S.caisse[d][k]={remis:"",note:""});
+    if(String(i.value).trim()==="")e.remis="";else e.remis=String(num(i.value));
+    if(!e.remis&&!e.note)delete S.caisse[d][k];save();render()});
+  app.querySelectorAll("[data-n]").forEach(i=>i.onchange=()=>{
+    const k=i.dataset.n;S.caisse[d]=S.caisse[d]||{};const e=S.caisse[d][k]||(S.caisse[d][k]={remis:"",note:""});
+    e.note=i.value.trim();if(!e.remis&&!e.note)delete S.caisse[d][k];save();render()});
+  app.querySelectorAll("[data-all]").forEach(b=>b.onclick=()=>{
+    const k=b.dataset.all;S.caisse[d]=S.caisse[d]||{};const e=S.caisse[d][k]||(S.caisse[d][k]={remis:"",note:""});
+    e.remis=String(R[k].enc);save();render()});
 }
 
 /* ---------- Récap mois ---------- */
