@@ -72,7 +72,7 @@ tfoot td{font-weight:700;background:#fff4cc;padding:7px 6px}
 <header><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M6 30C6 14 20 6 40 6c0 18-10 30-26 30-3 0-6-2-8-6z" fill="#fff"/><path d="M10 38C20 26 28 20 36 12" stroke="#1b5e20" stroke-width="2.5" fill="none" stroke-linecap="round"/><path d="M26 36c2-8 8-14 18-16 0 10-8 18-18 16z" fill="#f6b92b"/></svg><div><h1>FRESHLY CUT POTATOES</h1><small>Cahier de gestion · Fraîches, coupées, prêtes à frire !</small></div></header>
 <nav id="nav"></nav>
 <main id="app"></main>
-<footer style="text-align:center;padding:14px;font-size:12px"><div style="opacity:.55">Version 24</div><div id="sync" style="margin-top:2px"></div></footer>
+<footer style="text-align:center;padding:14px;font-size:12px"><div style="opacity:.55">Version 25</div><div id="sync" style="margin-top:2px"></div></footer>
 <div id="toast"></div>
 
 <script>
@@ -84,11 +84,12 @@ const DAYS=["Dimanche","Lundi","Mardi","Mercredi","Jeudi","Vendredi","Samedi"];
 const TABS=[["accueil","Accueil"],["journal","Journal du jour"],["stock","Stock"],["clients","Clients"],["impayes","Impayés"],["mois","Récap mois"],["trimestre","Trimestre"],["outils","Outils & sauvegarde"]];
 
 /* ---------- state & storage ---------- */
-function base(){return{clients:[],days:{},notes:{},buys:[],others:[],pdtInit:""}}
+function base(){return{clients:[],days:{},notes:{},buys:[],others:[],pdtInit:"",drivers:[]}}
 let S=base();
 let mem=null;
 const DRE=/^\d{4}-\d{2}-\d{2}$/;
 function clean(o){ // remet en forme des données importées ou corrompues pour que l'appli ne plante jamais
+  const had=!!(o&&typeof o==="object"&&Array.isArray(o.drivers));
   const s=Object.assign(base(),o&&typeof o==="object"?o:{});
   const arr=a=>(Array.isArray(a)?a:[]).filter(x=>x&&typeof x==="object");
   s.clients=arr(s.clients).map(c=>Object.assign({id:uid(),addr:"",tel:"",mf:"",price:"",pay:"Comptant"},c,{name:String(c.name??"")}));
@@ -104,6 +105,13 @@ function clean(o){ // remet en forme des données importées ou corrompues pour 
     nd.rows=arr(d.rows).map(r=>Object.assign(newRow(),r,{client:String(r.client??""),driver:String(r.driver??"")}));
     s.days[k]=nd;
   });
+  if(had)s.drivers=s.drivers.map(x=>String(x).trim()).filter(Boolean);
+  else{ // anciens comptes : la liste des livreurs vient de leurs données
+    const L=[],seen={};const add=n=>{n=String(n||"").trim();const k=key(n);if(k&&!seen[k]){seen[k]=1;L.push(n)}};
+    Object.keys(s.days).sort().forEach(d=>{add(s.days[d].driver);s.days[d].rows.forEach(r=>add(r.driver))});
+    if(L.some(n=>/salah|tarek/i.test(n)))["Salah","Tarek"].forEach(add);
+    s.drivers=L;
+  }
   return s;
 }
 function load(){
@@ -149,12 +157,11 @@ const reste=r=>Math.max(0,montant(r)-recu(r));
 const rowActive=r=>num(r.qty)>0||r.client.trim()!=="";
 
 function dayTotals(d){
-  let kg=0,m=0,rc=0;
-  let sa=0,ta=0,rs=0,ns=0,nt=0,act=false;
+  let kg=0,m=0,rc=0,rs=0,act=false;const cash={},dl={};
   d.rows.forEach(r=>{if(!rowActive(r))return;kg+=num(r.qty);m+=montant(r);const x=recu(r);rc+=x;rs+=reste(r);
-    const k=key(r.driver||d.driver);if(k.includes("salah"))sa+=x;else if(k.includes("tarek"))ta+=x;act=true});
-  const dk=key(d.driver);if(act){if(dk.includes("salah"))ns=1;else if(dk.includes("tarek"))nt=1}
-  return{kg,m,rc,sa,ta,ns,nt,rest:rs};
+    const k=key(r.driver||d.driver);if(k)cash[k]=(cash[k]||0)+x;act=true});
+  const dk=key(d.driver);if(act&&dk)dl[dk]=1;
+  return{kg,m,rc,cash,dl,rest:rs};
 }
 const dayKeys=()=>Object.keys(S.days).sort();
 function prevFin(date){
@@ -176,11 +183,12 @@ const hasData=d=>d&&(num(d.pdt)||num(d.frites)||d.rows.some(rowActive)||d.obs||d
 function monthAgg(y,m){ // m 0-based
   const pre=y+"-"+pad(m+1)+"-";
   const rows=[];
-  let T={pdt:0,fr:0,liv:0,fac:0,enc:0,sa:0,ta:0,ns:0,nt:0,rest:0};
+  let T={pdt:0,fr:0,liv:0,fac:0,enc:0,rest:0,cash:{},dl:{}};
   dayKeys().filter(k=>k.startsWith(pre)&&hasData(S.days[k])).forEach(k=>{
     const d=S.days[k],t=dayTotals(d);
-    const r={date:k,pdt:num(d.pdt),fr:num(d.frites),liv:t.kg,fac:t.m,enc:t.rc,sa:t.sa,ta:t.ta,ns:t.ns,nt:t.nt,rest:t.rest};
-    rows.push(r);for(const x in T)T[x]+=r[x];
+    const r={date:k,pdt:num(d.pdt),fr:num(d.frites),liv:t.kg,fac:t.m,enc:t.rc,rest:t.rest,cash:t.cash,dl:t.dl};
+    rows.push(r);["pdt","fr","liv","fac","enc","rest"].forEach(x=>T[x]+=r[x]);
+    for(const q in r.cash)T.cash[q]=(T.cash[q]||0)+r.cash[q];for(const q in r.dl)T.dl[q]=(T.dl[q]||0)+1;
   });
   return{rows,T};
 }
@@ -287,7 +295,7 @@ function vJournal(app){
   <div class="card"><div class="row">
     <div><label>Date</label><input type="date" id="jd" value="${date}"></div>
     <button id="jprev">←</button><button id="jnext">→</button><button id="jtoday">Aujourd'hui</button>
-    <div style="flex:1;min-width:160px"><label>Livreur du jour</label><select data-f="driver">${drvOpts(d.driver,"—")}</select></div>
+    <div style="flex:1;min-width:160px"><label>Livreur du jour</label><select data-f="driver">${drvOpts(d.driver,"—")}</select>${(S.drivers||[]).length?"":'<div class="mute" style="margin-top:4px">Ajoutez vos livreurs dans Outils &amp; sauvegarde</div>'}</div>
     <div><span class="pill" id="jday">${dayName(date)}</span></div>
   </div></div>
   <div class="grid" style="margin-bottom:14px">
@@ -350,7 +358,7 @@ function vJournal(app){
   }
   function calc(){
     const dd=ensureDay(date);
-    const run={};
+    const run={},AD=allDrivers();
     dayKeys().filter(k=>k<date).forEach(k=>S.days[k].rows.forEach(r=>{if(!rowActive(r)||!r.client.trim())return;const c=key(r.client);run[c]=(run[c]||0)+montant(r)-recu(r)}));
     const last={};let dayRest=0;
     [...body.children].forEach((tr,i)=>{
@@ -363,14 +371,16 @@ function vJournal(app){
       z.className="n"+(rowActive(r)&&bal>0.0005?" rest0":"");
       const ri=tr.querySelector('[data-r="recu"]');
       if(r.paid===true&&!r.re&&document.activeElement!==ri)ri.value=f3(montant(r));
-      const col=drvColor(r.driver||dd.driver);ri.style.color=col;ri.style.fontWeight=col?"700":"";const ds=tr.querySelector('[data-r="driver"]');ds.style.color=col;ds.style.fontWeight=col?"700":"";
+      const col=drvColor(r.driver||dd.driver,AD);ri.style.color=col;ri.style.fontWeight=col?"700":"";const ds=tr.querySelector('[data-r="driver"]');ds.style.color=col;ds.style.fontWeight=col?"700":"";
     });
     const t=dayTotals(dd);Object.values(last).forEach(v=>dayRest+=v);t.rest=dayRest;
     $("#tk").textContent=f1(t.kg);$("#tm").textContent=f3(t.m);$("#tr").textContent=f3(t.rc);$("#tz").textContent=f3(t.rest);
     $("#tz").className="n"+(t.rest>0.0005?" rest0":"");
-    const dt={salah:0,tarek:0,autre:0};
-    dd.rows.forEach(r=>{if(!rowActive(r))return;const k=key(r.driver||dd.driver);dt[k.includes("salah")?"salah":k.includes("tarek")?"tarek":"autre"]+=recu(r)});
-    $("#dtot").innerHTML=`<div style="margin-bottom:6px"><b style="background:#000">Reste non payé</b><span class="rest0">${f3(t.rest)}</span></div><b style="background:#c62828">Salah</b><span style="color:#c62828;font-weight:700">${f3(dt.salah)}</span> &nbsp; <b style="background:#2e7d32">Tarek</b><span style="color:#2e7d32;font-weight:700">${f3(dt.tarek)}</span>`+(dt.autre>0.0005?` &nbsp; <b style="background:#555">Autre</b>${f3(dt.autre)}`:"");
+    const dt={};
+    dd.rows.forEach(r=>{if(!rowActive(r))return;const k=key(r.driver||dd.driver);dt[k]=(dt[k]||0)+recu(r)});
+    $("#dtot").innerHTML=`<div style="margin-bottom:6px"><b style="background:#000">Reste non payé</b><span class="rest0">${f3(t.rest)}</span></div>`
+      +AD.filter(x=>dt[x.k]>0.0005||inList(x.k)).map(x=>`<b style="background:${x.color}">${esc(x.name)}</b><span style="color:${x.color};font-weight:700">${f3(dt[x.k]||0)}</span>`).join(" &nbsp; ")
+      +(dt[""]>0.0005?` &nbsp; <b style="background:#555">Sans livreur</b>${f3(dt[""])}`:"");
     const p=num(dd.pdt),fr=num(dd.frites);
     $("#rend").value=p>0?f1(fr/p*100)+" %":"";
     const st=stockOf(date);
@@ -429,9 +439,18 @@ function vJournal(app){
   app.querySelectorAll("[data-yn]").forEach(g=>g.addEventListener("change",e=>{
     const dd=ensureDay(date);dd[g.dataset.yn]=e.target.value==="y"?true:false;save()}));
 }
-function drvOpts(v,blank){const L=["Salah","Tarek"];if(v&&!L.includes(v))L.push(v);
-  return `<option value="">${esc(blank)}</option>`+L.map(x=>`<option value="${esc(x)}"${x===v?" selected":""}>${esc(x)}</option>`).join("")}
-function drvColor(n){const k=key(n);return k.includes("salah")?"#c62828":k.includes("tarek")?"#2e7d32":""}
+const DCOL=["#c62828","#2e7d32","#1565c0","#ef6c00","#6a1b9a","#00838f","#6d4c41","#455a64"];
+function allDrivers(){ // livreurs de la liste + ceux trouvés dans d'anciennes données (couleur selon l'ordre)
+  const out=[],seen={};
+  const add=n=>{n=String(n||"").trim();const k=key(n);if(!k||seen[k])return;seen[k]=1;out.push({k,name:n,color:DCOL[out.length%DCOL.length]})};
+  (S.drivers||[]).forEach(add);
+  Object.keys(S.days).sort().forEach(d=>{const x=S.days[d];add(x.driver);(x.rows||[]).forEach(r=>add(r.driver))});
+  return out;
+}
+const inList=k=>(S.drivers||[]).some(n=>key(n)===k);
+function drvOpts(v,blank){const L=(S.drivers||[]).slice();if(v&&!L.some(x=>key(x)===key(v)))L.push(v);
+  return `<option value="">${esc(blank)}</option>`+L.map(x=>`<option value="${esc(x)}"${key(x)===key(v)?" selected":""}>${esc(x)}</option>`).join("")}
+function drvColor(n,L){const k=key(n);if(!k)return "";const f=(L||allDrivers()).find(x=>x.k===k);return f?f.color:""}
 function yn(f,v){
   return `<div class="seg" data-yn="${f}"><label><input type="radio" name="${f}" value="y" ${v===true?"checked":""}><span>Oui</span></label><label><input type="radio" name="${f}" value="n" ${v===false?"checked":""}><span>Non</span></label></div>`;
 }
@@ -617,12 +636,14 @@ function vMonth(app){
   const{rows,T}=monthAgg(ui.year,ui.month);
   const nextDay=iso(new Date(ui.year,ui.month+1,1));
   const carry=unpaidBefore(nextDay);
+  const MD=allDrivers().filter(x=>(T.cash[x.k]||0)>0.0005||T.dl[x.k]||inList(x.k));
+  const P='style="padding:5px 6px';
   app.innerHTML=`<div class="card"><h2>Récapitulatif du mois</h2>${monthPicker()}
-  <div class="tw" style="margin-top:12px"><table><thead><tr><th>Jour</th><th class="n">Pdt (kg)</th><th class="n">Frites (kg)</th><th class="n">Livré (kg)</th><th class="n">Facturé (DT)</th><th class="n">Encaissé (DT)</th><th class="n" style="color:#ff8a80">dont Salah</th><th class="n" style="color:#a5d6a7">dont Tarek</th><th class="n">Reste dû (DT)</th></tr></thead><tbody>
-   ${rows.map(r=>`<tr><td style="padding:5px 6px"><a href="#journal" data-go="${r.date}">${r.date.slice(8)}</a> <span class="mute">${dayName(r.date).slice(0,3)}</span></td><td class="n" style="padding:5px 6px">${f1(r.pdt)}</td><td class="n" style="padding:5px 6px">${f1(r.fr)}</td><td class="n" style="padding:5px 6px">${f1(r.liv)}</td><td class="n" style="padding:5px 6px">${f3(r.fac)}</td><td class="n" style="padding:5px 6px">${f3(r.enc)}</td><td class="n" style="padding:5px 6px;color:#c62828;font-weight:700">${r.sa>0.0005?f3(r.sa):""}</td><td class="n" style="padding:5px 6px;color:#2e7d32;font-weight:700">${r.ta>0.0005?f3(r.ta):""}</td><td class="n ${r.rest>0.0005?"bad":""}" style="padding:5px 6px">${f3(r.rest)}</td></tr>`).join("")||`<tr><td colspan="7" class="mute" style="padding:10px">Aucune donnée ce mois-ci.</td></tr>`}
-  </tbody><tfoot><tr><td>TOTAL DU MOIS</td><td class="n">${f1(T.pdt)}</td><td class="n">${f1(T.fr)}</td><td class="n">${f1(T.liv)}</td><td class="n">${f3(T.fac)}</td><td class="n">${f3(T.enc)}</td><td class="n" style="color:#ff8a80;font-weight:700">${f3(T.sa)}</td><td class="n" style="color:#a5d6a7;font-weight:700">${f3(T.ta)}</td><td class="n">${f3(T.rest)}</td></tr></tfoot></table></div>
-  <p style="margin-top:10px">Encaissé chez <b style="color:#c62828">Salah : ${f3(T.sa)} DT</b> · chez <b style="color:#2e7d32">Tarek : ${f3(T.ta)} DT</b></p>
-  <div style="margin-top:10px"><div><b style="background:#c62828;color:#fff;padding:1px 8px;border-radius:99px;font-size:12px">Salah</b> <b style="color:#c62828">${T.ns}</b> livraison${T.ns>1?"s":""} (jours)</div><div style="margin-top:4px"><b style="background:#2e7d32;color:#fff;padding:1px 8px;border-radius:99px;font-size:12px">Tarek</b> <b style="color:#2e7d32">${T.nt}</b> livraison${T.nt>1?"s":""} (jours)</div></div>
+  <div class="tw" style="margin-top:12px"><table><thead><tr><th>Jour</th><th class="n">Pdt (kg)</th><th class="n">Frites (kg)</th><th class="n">Livré (kg)</th><th class="n">Facturé (DT)</th><th class="n">Encaissé (DT)</th>${MD.map(x=>`<th class="n" style="border-bottom:3px solid ${x.color}">dont ${esc(x.name)}</th>`).join("")}<th class="n">Reste dû (DT)</th></tr></thead><tbody>
+   ${rows.map(r=>`<tr><td ${P}">${"<a href=\"#journal\" data-go=\""+r.date+"\">"+r.date.slice(8)}</a> <span class="mute">${dayName(r.date).slice(0,3)}</span></td><td class="n" ${P}">${f1(r.pdt)}</td><td class="n" ${P}">${f1(r.fr)}</td><td class="n" ${P}">${f1(r.liv)}</td><td class="n" ${P}">${f3(r.fac)}</td><td class="n" ${P}">${f3(r.enc)}</td>${MD.map(x=>`<td class="n" ${P};color:${x.color};font-weight:700">${(r.cash[x.k]||0)>0.0005?f3(r.cash[x.k]):""}</td>`).join("")}<td class="n ${r.rest>0.0005?"bad":""}" ${P}">${f3(r.rest)}</td></tr>`).join("")||`<tr><td colspan="${7+MD.length}" class="mute" style="padding:10px">Aucune donnée ce mois-ci.</td></tr>`}
+  </tbody><tfoot><tr><td>TOTAL DU MOIS</td><td class="n">${f1(T.pdt)}</td><td class="n">${f1(T.fr)}</td><td class="n">${f1(T.liv)}</td><td class="n">${f3(T.fac)}</td><td class="n">${f3(T.enc)}</td>${MD.map(x=>`<td class="n" style="color:${x.color};font-weight:700">${f3(T.cash[x.k]||0)}</td>`).join("")}<td class="n">${f3(T.rest)}</td></tr></tfoot></table></div>
+  ${MD.length?`<p style="margin-top:10px">Encaissé : ${MD.map(x=>`chez <b style="color:${x.color}">${esc(x.name)} : ${f3(T.cash[x.k]||0)} DT</b>`).join(" · ")}</p>
+  <div style="margin-top:10px">${MD.map(x=>`<div style="margin-top:4px"><b style="background:${x.color};color:#fff;padding:1px 8px;border-radius:99px;font-size:12px">${esc(x.name)}</b> <b style="color:${x.color}">${T.dl[x.k]||0}</b> livraison${(T.dl[x.k]||0)>1?"s":""} (jours)</div>`).join("")}</div>`:""}
   <p style="margin-top:10px">Impayés à reporter au mois suivant : <b class="${carry>0.0005?"bad":""}">${f3(carry)} DT</b> <span class="mute">(cumul de tous les restes dus jusqu'à la fin du mois)</span></p></div>`;
   $("#pm").onchange=e=>{ui.month=+e.target.value;render()};
   $("#py").onchange=e=>{ui.year=+e.target.value||ui.year;render()};
@@ -666,6 +687,8 @@ function vTools(app){
   <div class="card"><h2>Exporter en CSV</h2>
    <div class="row"><button id="cdl">Livraisons (toutes dates)</button><button id="ccp">Copier le CSV</button></div>
    <p class="mute">Colonnes : date, BL, client, kg, prix/kg, montant, livreur, payé, reçu, reste.</p></div>
+  <div class="card"><h2>Livreurs</h2><p class="mute" style="margin-top:0">Les noms proposés dans le journal du jour. Séparez-les par des virgules (6 maximum). Les anciennes livraisons gardent leur nom.</p>
+   <div class="row"><input type="text" id="drv" value="${esc((S.drivers||[]).join(", "))}" placeholder="Exemple : Ahmed, Karim" style="max-width:360px"><button class="pri" id="drvb">Enregistrer</button></div></div>
   <div class="card"><h2>Compte</h2><p class="mute">Connecté : ${esc(sess?sess.email.replace("@cahier.app",""):"")} · données synchronisées en ligne.</p><button id="lo">Se déconnecter</button>
    <details style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">Changer le mot de passe</summary>
     <div style="margin-top:8px;max-width:320px"><label>Ancien mot de passe</label><input type="password" id="pwo" autocomplete="current-password" autocapitalize="none">
@@ -686,6 +709,7 @@ function vTools(app){
   $("#bdl").onclick=()=>dl(json(),"cahier-freshly-cut-"+today()+".json","application/json");
   $("#bcp").onclick=()=>cp(json());
   $("#lo").onclick=logout;
+  $("#drvb").onclick=()=>{const seen={},L=[];$("#drv").value.split(/[,;\n]/).forEach(x=>{x=x.trim();const k=key(x);if(k&&!seen[k]&&L.length<6){seen[k]=1;L.push(x)}});S.drivers=L;save();toast("Livreurs enregistrés");render()};
   $("#pwb").onclick=async()=>{
     const o=$("#pwo").value,n=$("#pwn").value,c=$("#pwc").value;
     if(!o||!n)return toast("Remplissez les champs");
