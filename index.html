@@ -72,7 +72,7 @@ tfoot td{font-weight:700;background:#fff4cc;padding:7px 6px}
 <header><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M6 30C6 14 20 6 40 6c0 18-10 30-26 30-3 0-6-2-8-6z" fill="#fff"/><path d="M10 38C20 26 28 20 36 12" stroke="#1b5e20" stroke-width="2.5" fill="none" stroke-linecap="round"/><path d="M26 36c2-8 8-14 18-16 0 10-8 18-18 16z" fill="#f6b92b"/></svg><div><h1>FRESHLY CUT POTATOES</h1><small>Cahier de gestion · Fraîches, coupées, prêtes à frire !</small></div></header>
 <nav id="nav"></nav>
 <main id="app"></main>
-<footer style="text-align:center;padding:14px;font-size:12px"><div style="opacity:.55">Version 27</div><div id="sync" style="margin-top:2px"></div></footer>
+<footer style="text-align:center;padding:14px;font-size:12px"><div style="opacity:.55">Version 28</div><div id="sync" style="margin-top:2px"></div></footer>
 <div id="toast"></div>
 
 <script>
@@ -81,10 +81,10 @@ tfoot td{font-weight:700;background:#fff4cc;padding:7px 6px}
 const KEY="freshly_cut_v1";
 const MONTHS=["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"];
 const DAYS=["Dimanche","Lundi","Mardi","Mercredi","Jeudi","Vendredi","Samedi"];
-const TABS=[["accueil","Accueil"],["journal","Journal du jour"],["stock","Stock"],["clients","Clients"],["impayes","Impayés"],["effets","Chèques & traites"],["mois","Récap mois"],["trimestre","Trimestre"],["outils","Outils & sauvegarde"]];
+const TABS=[["accueil","Accueil"],["journal","Journal du jour"],["stock","Stock"],["clients","Clients"],["impayes","Impayés"],["effets","Chèques & traites"],["factures","Factures"],["mois","Récap mois"],["trimestre","Trimestre"],["outils","Outils & sauvegarde"]];
 
 /* ---------- state & storage ---------- */
-function base(){return{clients:[],days:{},notes:{},buys:[],others:[],pdtInit:"",drivers:[],effets:[]}}
+function base(){return{clients:[],days:{},notes:{},buys:[],others:[],pdtInit:"",drivers:[],effets:[],factures:[],company:{}}}
 let S=base();
 let mem=null;
 const DRE=/^\d{4}-\d{2}-\d{2}$/;
@@ -106,6 +106,8 @@ function clean(o){ // remet en forme des données importées ou corrompues pour 
     s.days[k]=nd;
   });
   s.effets=arr(s.effets).map(e=>Object.assign({id:uid(),num:"",banque:"",note:"",imp:0},e,{client:String(e.client??""),montant:String(e.montant??""),echeance:String(e.echeance??""),type:e.type==="traite"?"traite":"cheque",statut:EST[e.statut]?e.statut:"a_encaisser"}));
+  s.factures=arr(s.factures).map(f=>Object.assign({id:uid(),num:"",date:"",client:"",addr:"",mf:"",tva:19,timbre:0,ht:0,tvaAmt:0,ttc:0,lettres:"",desig:"",annulee:false},f,{lines:arr(f.lines).map(l=>Object.assign({date:"",qty:0,pu:0,ht:0},l))}));
+  if(!s.company||typeof s.company!=="object"||Array.isArray(s.company))s.company={};
   if(had)s.drivers=s.drivers.map(x=>String(x).trim()).filter(Boolean);
   else{ // anciens comptes : la liste des livreurs vient de leurs données
     const L=[],seen={};const add=n=>{n=String(n||"").trim();const k=key(n);if(k&&!seen[k]){seen[k]=1;L.push(n)}};
@@ -250,7 +252,7 @@ function renderNav(){
 }
 function render(){
   const app=$("#app");
-  ({accueil:vHome,journal:vJournal,stock:vStock,clients:vClients,impayes:vUnpaid,effets:vEffets,mois:vMonth,trimestre:vQuarter,outils:vTools})[tab](app);
+  ({accueil:vHome,journal:vJournal,stock:vStock,clients:vClients,impayes:vUnpaid,effets:vEffets,factures:vFactures,mois:vMonth,trimestre:vQuarter,outils:vTools})[tab](app);
   if(window.claude&&window.claude.hot&&window.claude.hot.snapshot)window.claude.hot.snapshot(()=>({S,ui}));
 }
 
@@ -733,6 +735,179 @@ function vEffets(app){
   };
 }
 
+/* ---------- Factures ---------- */
+const CO0={name:"",addr:"",tel:"",mf:"",rib:"",tva:"19",timbre:true,ttc:false,desig:"Frites fraîches coupées",foot:""};
+const co=()=>Object.assign({},CO0,S.company||{});
+const r3=n=>Math.round((n+Number.EPSILON)*1000)/1000;
+const NU=["zéro","un","deux","trois","quatre","cinq","six","sept","huit","neuf","dix","onze","douze","treize","quatorze","quinze","seize"];
+function w99(n,fin){
+  if(n<17)return NU[n];
+  if(n<20)return "dix-"+NU[n-10];
+  if(n<70){const d=Math.floor(n/10),r=n%10,T=["","","vingt","trente","quarante","cinquante","soixante"][d];return r===0?T:r===1?T+" et un":T+"-"+NU[r]}
+  if(n<80){const r=n-60;return r===11?"soixante et onze":"soixante-"+(r<17?NU[r]:"dix-"+NU[r-10])}
+  const r=n-80;return r===0?(fin?"quatre-vingts":"quatre-vingt"):"quatre-vingt-"+(r<17?NU[r]:"dix-"+NU[r-10]);
+}
+function w999(n,fin){
+  const c=Math.floor(n/100),r=n%100;let t="";
+  if(c>0)t=c===1?"cent":NU[c]+" cent"+(r===0&&fin?"s":"");
+  if(r>0)t+=(t?" ":"")+w99(r,fin);
+  return t;
+}
+function wInt(n){
+  if(n===0)return "zéro";
+  const mi=Math.floor(n/1e6),th=Math.floor(n%1e6/1000),re=n%1000,P=[];
+  if(mi)P.push(mi===1?"un million":w999(mi,false)+" millions");
+  if(th)P.push(th===1?"mille":w999(th,false)+" mille");
+  if(re)P.push(w999(re,true));
+  return P.join(" ");
+}
+function lettres(x){
+  const t=Math.round(x*1000),d=Math.floor(t/1000),m=t%1000;
+  const s=wInt(d)+(d>=1e6&&d%1e6===0?" de":"")+" dinar"+(d>1?"s":"")+(m?" et "+wInt(m)+" millime"+(m>1?"s":""):"");
+  return s.charAt(0).toUpperCase()+s.slice(1);
+}
+function nextFNum(y){let m=0;S.factures.forEach(f=>{const q=String(f.num).split("-");if(q[0]===String(y)&&+q[1]>m)m=+q[1]});return y+"-"+String(m+1).padStart(4,"0")}
+function unbilled(name,from,to){
+  const out=[];
+  dayKeys().filter(k=>k>=from&&k<=to).forEach(k=>S.days[k].rows.forEach(r=>{
+    if(!rowActive(r)||r.fact||key(r.client)!==key(name)||!(montant(r)>0))return;out.push({date:k,row:r})}));
+  return out;
+}
+function buildFacture(cl,items,tva,timbre){
+  const C=co(),rate=num(tva);
+  const lines=items.map(it=>{const pu=C.ttc?r3(num(it.row.price)/(1+rate/100)):num(it.row.price),q=num(it.row.qty);return{date:it.date,qty:q,pu,ht:r3(q*pu)}});
+  const ht=r3(lines.reduce((a,l)=>a+l.ht,0)),tvaAmt=r3(ht*rate/100),tim=timbre?1:0,ttc=r3(ht+tvaAmt+tim);
+  return{id:uid(),num:nextFNum(new Date().getFullYear()),date:today(),client:cl.name,addr:cl.addr||"",mf:cl.mf||"",tva:rate,timbre:tim,ht,tvaAmt,ttc,lettres:lettres(ttc),desig:C.desig||"Livraison",lines,annulee:false,
+    ent:{name:C.name,addr:C.addr,tel:C.tel,mf:C.mf,rib:C.rib,foot:C.foot}};
+}
+const FONT="Arial, Helvetica, sans-serif";
+function renderFacture(f){
+  const W=1240,H=1754,M=70,pages=[];let cv,g,y;
+  const newPage=()=>{cv=document.createElement("canvas");cv.width=W;cv.height=H;g=cv.getContext("2d");g.fillStyle="#fff";g.fillRect(0,0,W,H);pages.push(cv);y=M};
+  const T=(t,x,yy,sz,bold,al,col)=>{g.font=(bold?"bold ":"")+sz+"px "+FONT;g.textAlign=al||"left";g.fillStyle=col||"#111";g.fillText(t,x,yy)};
+  const wrap=(t,maxW,sz,bold)=>{g.font=(bold?"bold ":"")+sz+"px "+FONT;const out=[];String(t).split("\n").forEach(par=>{let line="";par.split(/\s+/).forEach(w=>{const tt=line?line+" "+w:w;if(g.measureText(tt).width>maxW&&line){out.push(line);line=w}else line=tt});out.push(line)});return out};
+  const fit=(t,maxW,sz,bold)=>{g.font=(bold?"bold ":"")+sz+"px "+FONT;t=String(t);while(t.length>1&&g.measureText(t).width>maxW)t=t.slice(0,-2)+"…";return t};
+  const E=f.ent||{},GREEN="#1b5e20";
+  newPage();
+  T(E.name||"",M,y+36,40,true,"left",GREEN);y+=36;
+  [E.addr,E.tel&&("Tél : "+E.tel),E.mf&&("MF : "+E.mf)].filter(Boolean).forEach(l=>wrap(l,640,24).forEach(w=>{y+=34;T(w,M,y,24)}));
+  T("FACTURE",W-M,M+44,54,true,"right",GREEN);T("N° "+f.num,W-M,M+92,32,true,"right");T("Date : "+fmtDate(f.date),W-M,M+132,26,false,"right");
+  if(f.annulee)T("ANNULÉE",W-M,M+176,34,true,"right","#c62828");
+  y=Math.max(y+40,300);
+  g.strokeStyle="#999";g.lineWidth=2;g.strokeRect(M,y,W-2*M,150);
+  T("Client",M+20,y+34,22,false,"left","#666");T(fit(f.client,W-2*M-40,32,true),M+20,y+76,32,true);
+  const cl=[f.addr,f.mf&&("MF : "+f.mf)].filter(Boolean);cl.forEach((l,i)=>T(fit(l,W-2*M-40,24),M+20,y+108+i*30,24));
+  y+=190;
+  const cols={q:800,p:980,t:W-M},head=()=>{g.fillStyle=GREEN;g.fillRect(M,y,W-2*M,50);T("Désignation",M+14,y+34,24,true,"left","#fff");T("Qté (kg)",cols.q,y+34,24,true,"right","#fff");T("P.U. HT",cols.p,y+34,24,true,"right","#fff");T("Total HT",cols.t-12,y+34,24,true,"right","#fff");y+=50};
+  head();
+  const RH=46;
+  f.lines.forEach((l,i)=>{
+    if(y+RH>H-150){newPage();y=M+20;head()}
+    if(i%2===0){g.fillStyle="#f3f7f2";g.fillRect(M,y,W-2*M,RH)}
+    T(fit((f.desig||"")+" — "+fmtDate(l.date),cols.q-M-150,24),M+14,y+31,24);
+    T(f1(l.qty),cols.q,y+31,24,false,"right");T(f3(l.pu),cols.p,y+31,24,false,"right");T(f3(l.ht),cols.t-12,y+31,24,false,"right");
+    y+=RH;
+  });
+  g.strokeStyle="#999";g.beginPath();g.moveTo(M,y);g.lineTo(W-M,y);g.stroke();
+  const rows=[["Total HT",f3(f.ht)],["TVA "+f.tva+" %",f3(f.tvaAmt)]];if(f.timbre)rows.push(["Timbre fiscal",f3(f.timbre)]);
+  const need=rows.length*44+110+190;
+  if(y+need>H-60){newPage();y=M+20}
+  y+=30;
+  rows.forEach(r=>{T(r[0],660,y+30,26,false,"left");T(r[1]+" DT",W-M,y+30,26,false,"right");y+=44});
+  g.fillStyle=GREEN;g.fillRect(640,y+6,W-M-640,64);T("NET À PAYER",660,y+48,28,true,"left","#fff");T(f3(f.ttc)+" DT",W-M-14,y+48,30,true,"right","#fff");y+=100;
+  T("Arrêtée la présente facture à la somme de :",M,y+26,24,false,"left","#444");y+=40;
+  wrap(f.lettres+".",W-2*M,28,true).forEach(w=>{T(w,M,y+30,28,true);y+=38});
+  y+=24;
+  [E.rib&&("RIB : "+E.rib),E.foot].filter(Boolean).forEach(t=>wrap(t,W-2*M,22).forEach(w=>{T(w,M,y+26,22,false,"left","#444");y+=30}));
+  pages.forEach((c,i)=>{const q=c.getContext("2d");q.font="20px "+FONT;q.fillStyle="#888";q.textAlign="center";q.fillText("Page "+(i+1)+" / "+pages.length,W/2,H-30)});
+  return pages;
+}
+function pdfFromJpegs(jp){
+  const enc=new TextEncoder(),ch=[],off=[];let pos=0;
+  const put=x=>{const b=typeof x==="string"?enc.encode(x):x;ch.push(b);pos+=b.length};
+  put("%PDF-1.4\n");
+  off[1]=pos;put("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+  off[2]=pos;put("2 0 obj\n<< /Type /Pages /Kids ["+jp.map((_,i)=>(3+i*3)+" 0 R").join(" ")+"] /Count "+jp.length+" >>\nendobj\n");
+  jp.forEach((j,i)=>{const pg=3+i*3,ct=pg+1,im=pg+2,cs="q 595.28 0 0 841.89 0 0 cm /Im"+i+" Do Q";
+    off[pg]=pos;put(pg+" 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /XObject << /Im"+i+" "+im+" 0 R >> >> /Contents "+ct+" 0 R >>\nendobj\n");
+    off[ct]=pos;put(ct+" 0 obj\n<< /Length "+cs.length+" >>\nstream\n"+cs+"\nendstream\nendobj\n");
+    off[im]=pos;put(im+" 0 obj\n<< /Type /XObject /Subtype /Image /Width "+j.w+" /Height "+j.h+" /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length "+j.data.length+" >>\nstream\n");put(j.data);put("\nendstream\nendobj\n")});
+  const n=3+jp.length*3,xr=pos;let x="xref\n0 "+n+"\n0000000000 65535 f \n";
+  for(let i=1;i<n;i++)x+=String(off[i]).padStart(10,"0")+" 00000 n \n";
+  put(x+"trailer\n<< /Size "+n+" /Root 1 0 R >>\nstartxref\n"+xr+"\n%%EOF");
+  return new Blob(ch,{type:"application/pdf"});
+}
+async function facturePdf(f){
+  const cvs=renderFacture(f),jp=[];
+  for(const c of cvs){const b=await new Promise(r=>c.toBlob(r,"image/jpeg",.92));jp.push({data:new Uint8Array(await b.arrayBuffer()),w:c.width,h:c.height})}
+  return{blob:pdfFromJpegs(jp),cvs};
+}
+function vFactures(app){
+  const C=co(),ok=!!(C.name&&C.mf);
+  const rates=["19","13","7","0"];
+  app.innerHTML=`
+  ${ok?"":`<div class="warn">Renseignez d'abord <b>votre entreprise</b> (nom et matricule fiscal) dans <a href="#outils">Outils &amp; sauvegarde</a>, section « Mon entreprise ».</div>`}
+  <div class="card"><h2>Nouvelle facture</h2>
+   <datalist id="fl">${S.clients.map(c=>`<option value="${esc(c.name)}">`).join("")}</datalist>
+   <div class="grid">
+    <div><label>Client</label><input type="text" id="fc" list="fl"></div>
+    <div><label>Livraisons du</label><input type="date" id="ff" value="${ui.ff||today().slice(0,8)+"01"}"></div>
+    <div><label>au</label><input type="date" id="ft" value="${ui.ft||today()}"></div>
+    <div><label>TVA (%)</label><select id="fv">${rates.map(r=>`<option${r===String(C.tva)?" selected":""}>${r}</option>`).join("")}</select></div>
+    <div style="align-self:end"><label style="display:flex;gap:8px;align-items:center;margin:0"><input type="checkbox" id="fk" style="width:auto"${C.timbre?" checked":""}> Timbre fiscal (1.000 DT)</label></div>
+    <div class="row" style="align-items:flex-end"><button class="pri" id="fp">Préparer</button></div>
+   </div>
+   <div id="fprev" style="margin-top:12px"></div></div>
+  <div id="fview"></div>
+  <div class="card"><h2>Factures émises</h2><div id="fl2"></div></div>`;
+  const show=async f=>{
+    const box=$("#fview");box.innerHTML=`<div class="card"><h2>Facture ${esc(f.num)}</h2><p class="mute">Préparation du PDF…</p></div>`;
+    const {blob,cvs}=await facturePdf(f);if(!box.isConnected)return;
+    const name="Facture-"+f.num+".pdf",file=new File([blob],name,{type:"application/pdf"});
+    box.innerHTML=`<div class="card"><h2>Facture ${esc(f.num)}</h2>
+     <div class="row"><button class="pri" id="fdl">Télécharger le PDF</button><button id="fsh">Partager (WhatsApp…)</button></div>
+     <div id="fpg" style="margin-top:12px"></div></div>`;
+    cvs.forEach(c=>{c.style.cssText="width:100%;height:auto;border:1px solid var(--line);margin-bottom:8px;background:#fff";$("#fpg").appendChild(c)});
+    $("#fdl").onclick=()=>{const u=URL.createObjectURL(blob),a=document.createElement("a");a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000)};
+    $("#fsh").onclick=()=>{if(navigator.canShare&&navigator.canShare({files:[file]}))navigator.share({files:[file],title:"Facture "+f.num}).catch(()=>{});else{toast("Partage non disponible ici : le PDF est téléchargé");$("#fdl").click()}};
+    box.scrollIntoView({behavior:"smooth"});
+  };
+  const list=()=>{
+    const L=S.factures.slice().sort((a,b)=>a.num<b.num?1:-1);
+    $("#fl2").innerHTML=L.map(f=>`<div style="border:1px solid var(--line);border-left:5px solid ${f.annulee?"#c62828":"#2e7d32"};border-radius:var(--r);padding:10px;margin-bottom:8px;background:#fff${f.annulee?";opacity:.7":""}">
+      <div style="display:flex;justify-content:space-between;gap:10px"><div><b>${esc(f.num)}</b> · ${fmtDate(f.date)}${f.annulee?' <b class="bad">ANNULÉE</b>':""}<div class="mute">${esc(f.client)}</div></div><b style="font-size:18px;white-space:nowrap">${f3(f.ttc)} DT</b></div>
+      <div class="row" style="margin-top:8px"><button class="sm" data-v="${esc(f.id)}">Voir / PDF</button>${f.annulee?"":`<button class="sm dng" data-x="${esc(f.id)}">Annuler la facture</button>`}</div></div>`).join("")||`<p class="mute">Aucune facture pour l'instant.</p>`;
+  };
+  list();
+  $("#fl2").onclick=e=>{const b=e.target.closest("button");if(!b)return;
+    if(b.dataset.v){const f=S.factures.find(x=>x.id===b.dataset.v);if(f)show(f);return}
+    if(b.dataset.x){const f=S.factures.find(x=>x.id===b.dataset.x);if(!f)return;
+      if(!b.dataset.sure){b.dataset.sure=1;b.textContent="Confirmer l'annulation ?";setTimeout(()=>{if(b.isConnected){delete b.dataset.sure;b.textContent="Annuler la facture"}},3500);return}
+      f.annulee=true;Object.values(S.days).forEach(d=>d.rows.forEach(r=>{if(r.fact===f.num)delete r.fact}));save();toast("Facture annulée (son numéro est conservé)");render()}};
+  let pend=null;
+  $("#fp").onclick=()=>{
+    const name=$("#fc").value.trim(),from=$("#ff").value,to=$("#ft").value;ui.ff=from;ui.ft=to;
+    const cl=S.clients.find(c=>key(c.name)===key(name));
+    if(!cl){toast("Choisissez un client de votre liste");return}
+    if(!DRE.test(from)||!DRE.test(to)||from>to){toast("Vérifiez les dates");return}
+    const items=unbilled(cl.name,from,to);
+    if(!items.length){$("#fprev").innerHTML=`<p class="mute">Aucune livraison non facturée pour ce client sur cette période.</p>`;pend=null;return}
+    pend=buildFacture(cl,items,$("#fv").value,$("#fk").checked);
+    $("#fprev").innerHTML=`<div class="tw"><table><thead><tr><th>Date</th><th class="n">Qté (kg)</th><th class="n">P.U. HT</th><th class="n">Total HT</th></tr></thead><tbody>
+      ${pend.lines.map(l=>`<tr><td style="padding:5px 6px">${fmtDate(l.date)}</td><td class="n" style="padding:5px 6px">${f1(l.qty)}</td><td class="n" style="padding:5px 6px">${f3(l.pu)}</td><td class="n" style="padding:5px 6px">${f3(l.ht)}</td></tr>`).join("")}
+      </tbody></table></div>
+      <p style="margin:10px 0 0">Total HT <b>${f3(pend.ht)}</b> · TVA ${pend.tva} % <b>${f3(pend.tvaAmt)}</b>${pend.timbre?` · Timbre <b>${f3(pend.timbre)}</b>`:""} · <b>Net à payer ${f3(pend.ttc)} DT</b></p>
+      <p class="mute">${esc(pend.lettres)}.${C.ttc?" Les prix du journal sont traités comme TTC : le prix HT est calculé.":" Les prix du journal sont traités comme HT."}</p>
+      <div class="row"><button class="pri" id="fcr">Créer la facture n° ${esc(pend.num)}</button></div>`;
+    $("#fcr").onclick=async()=>{
+      if(!pend)return;const f=pend;pend=null;
+      if(S.factures.some(x=>x.num===f.num))f.num=nextFNum(new Date().getFullYear());
+      S.factures.push(f);items.forEach(it=>{it.row.fact=f.num});save();
+      $("#fprev").innerHTML=`<p class="ok"><b>Facture ${esc(f.num)} créée.</b></p>`;list();await show(f);
+    };
+  };
+}
+
 /* ---------- Récap mois ---------- */
 function monthPicker(){
   return `<div class="row"><div><label>Mois</label><select id="pm">${MONTHS.map((m,i)=>`<option value="${i}" ${i===ui.month?"selected":""}>${m}</option>`).join("")}</select></div>
@@ -793,6 +968,21 @@ function vTools(app){
   <div class="card"><h2>Exporter en CSV</h2>
    <div class="row"><button id="cdl">Livraisons (toutes dates)</button><button id="ccp">Copier le CSV</button></div>
    <p class="mute">Colonnes : date, BL, client, kg, prix/kg, montant, livreur, payé, reçu, reste.</p></div>
+  <div class="card"><h2>Mon entreprise (pour les factures)</h2>
+   <div class="grid">
+    <div><label>Raison sociale</label><input type="text" id="co_name" value="${esc(co().name)}"></div>
+    <div><label>Matricule fiscal (MF)</label><input type="text" id="co_mf" value="${esc(co().mf)}"></div>
+    <div><label>Adresse</label><input type="text" id="co_addr" value="${esc(co().addr)}"></div>
+    <div><label>Téléphone</label><input type="text" id="co_tel" value="${esc(co().tel)}"></div>
+    <div><label>RIB (facultatif)</label><input type="text" id="co_rib" value="${esc(co().rib)}"></div>
+    <div><label>Désignation sur la facture</label><input type="text" id="co_desig" value="${esc(co().desig)}"></div>
+    <div><label>TVA par défaut (%)</label><select id="co_tva">${["19","13","7","0"].map(r=>`<option${r===String(co().tva)?" selected":""}>${r}</option>`).join("")}</select></div>
+    <div><label>Les prix du journal sont</label><select id="co_ttc"><option value="0"${co().ttc?"":" selected"}>Hors taxe (HT)</option><option value="1"${co().ttc?" selected":""}>Toutes taxes comprises (TTC)</option></select></div>
+    <div><label>Mention en bas de facture</label><input type="text" id="co_foot" value="${esc(co().foot)}"></div>
+    <div style="align-self:end"><label style="display:flex;gap:8px;align-items:center;margin:0"><input type="checkbox" id="co_tim" style="width:auto"${co().timbre?" checked":""}> Timbre fiscal par défaut (1.000 DT)</label></div>
+   </div>
+   <div class="row" style="margin-top:10px"><button class="pri" id="cob">Enregistrer</button></div>
+   <p class="mute">Taux de TVA, timbre et mentions obligatoires : à faire valider par votre comptable avant d'envoyer des factures.</p></div>
   <div class="card"><h2>Livreurs</h2><p class="mute" style="margin-top:0">Les noms proposés dans le journal du jour. Séparez-les par des virgules (6 maximum). Les anciennes livraisons gardent leur nom.</p>
    <div class="row"><input type="text" id="drv" value="${esc((S.drivers||[]).join(", "))}" placeholder="Exemple : Ahmed, Karim" style="max-width:360px"><button class="pri" id="drvb">Enregistrer</button></div></div>
   <div class="card"><h2>Compte</h2><p class="mute">Connecté : ${esc(sess?sess.email.replace("@cahier.app",""):"")} · données synchronisées en ligne.</p><button id="lo">Se déconnecter</button>
@@ -816,6 +1006,7 @@ function vTools(app){
   $("#bdl").onclick=()=>dl(json(),"cahier-freshly-cut-"+today()+".json","application/json");
   $("#bcp").onclick=()=>cp(json());
   $("#lo").onclick=logout;
+  $("#cob").onclick=()=>{S.company={name:$("#co_name").value.trim(),mf:$("#co_mf").value.trim(),addr:$("#co_addr").value.trim(),tel:$("#co_tel").value.trim(),rib:$("#co_rib").value.trim(),desig:$("#co_desig").value.trim()||"Frites fraîches coupées",tva:$("#co_tva").value,ttc:$("#co_ttc").value==="1",foot:$("#co_foot").value.trim(),timbre:$("#co_tim").checked};save();toast("Entreprise enregistrée")};
   $("#drvb").onclick=()=>{const seen={},L=[];$("#drv").value.split(/[,;\n]/).forEach(x=>{x=x.trim();const k=key(x);if(k&&!seen[k]&&L.length<6){seen[k]=1;L.push(x)}});S.drivers=L;save();toast("Livreurs enregistrés");render()};
   $("#pwb").onclick=async()=>{
     const o=$("#pwo").value,n=$("#pwn").value,c=$("#pwc").value;
