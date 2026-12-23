@@ -72,7 +72,7 @@ tfoot td{font-weight:700;background:#fff4cc;padding:7px 6px}
 <header><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M6 30C6 14 20 6 40 6c0 18-10 30-26 30-3 0-6-2-8-6z" fill="#fff"/><path d="M10 38C20 26 28 20 36 12" stroke="#1b5e20" stroke-width="2.5" fill="none" stroke-linecap="round"/><path d="M26 36c2-8 8-14 18-16 0 10-8 18-18 16z" fill="#f6b92b"/></svg><div><h1>FRESHLY CUT POTATOES</h1><small>Cahier de gestion · Fraîches, coupées, prêtes à frire !</small></div></header>
 <nav id="nav"></nav>
 <main id="app"></main>
-<footer style="text-align:center;padding:14px;font-size:12px"><div style="opacity:.55">Version 30</div><div id="sync" style="margin-top:2px"></div></footer>
+<footer style="text-align:center;padding:14px;font-size:12px"><div style="opacity:.55">Version 31</div><div id="sync" style="margin-top:2px"></div></footer>
 <div id="toast"></div>
 
 <script>
@@ -81,7 +81,7 @@ tfoot td{font-weight:700;background:#fff4cc;padding:7px 6px}
 const KEY="freshly_cut_v1";
 const MONTHS=["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"];
 const DAYS=["Dimanche","Lundi","Mardi","Mercredi","Jeudi","Vendredi","Samedi"];
-const TABS=[["accueil","Accueil"],["journal","Journal du jour"],["stock","Stock"],["clients","Clients"],["impayes","Impayés"],["effets","Chèques & traites"],["factures","Factures"],["caisse","Caisse livreurs"],["mois","Récap mois"],["trimestre","Trimestre"],["outils","Outils & sauvegarde"]];
+const TABS=[["accueil","Accueil"],["journal","Journal du jour"],["stock","Stock"],["clients","Clients"],["impayes","Impayés"],["effets","Chèques & traites"],["factures","Factures & relevés"],["caisse","Caisse livreurs"],["mois","Récap mois"],["trimestre","Trimestre"],["outils","Outils & sauvegarde"]];
 
 /* ---------- state & storage ---------- */
 function base(){return{clients:[],days:{},notes:{},buys:[],others:[],pdtInit:"",drivers:[],effets:[],factures:[],company:{},caisse:{}}}
@@ -853,10 +853,62 @@ function pdfFromJpegs(jp){
   put(x+"trailer\n<< /Size "+n+" /Root 1 0 R >>\nstartxref\n"+xr+"\n%%EOF");
   return new Blob(ch,{type:"application/pdf"});
 }
-async function facturePdf(f){
-  const cvs=renderFacture(f),jp=[];
+async function facturePdf(f){return canvasesToPdf(renderFacture(f))}
+async function canvasesToPdf(cvs){
+  const jp=[];
   for(const c of cvs){const b=await new Promise(r=>c.toBlob(r,"image/jpeg",.92));if(!b)throw new Error("jpeg");jp.push({data:new Uint8Array(await b.arrayBuffer()),w:c.width,h:c.height})}
   return{blob:pdfFromJpegs(jp),cvs};
+}
+function releveData(name,from,to){
+  const kk=key(name);let open=0,debit=0,credit=0,bal;const lines=[];
+  dayKeys().filter(k=>k<=to).forEach(k=>S.days[k].rows.forEach(r=>{
+    if(!rowActive(r)||key(r.client)!==kk)return;
+    const m=montant(r),x=recu(r);
+    if(k<from){open+=m-x;return}
+    lines.push({date:k,type:"liv",qty:num(r.qty),pu:num(r.price),d:m,c:0});debit+=m;
+    if(x>0.0005){lines.push({date:k,type:"pay",qty:0,pu:0,d:0,c:x});credit+=x}
+  }));
+  bal=open;lines.forEach(l=>{bal+=l.d-l.c;l.bal=bal});
+  return{open:r3(open),debit:r3(debit),credit:r3(credit),close:r3(open+debit-credit),lines};
+}
+function renderReleve(R){
+  const W=1240,H=1754,M=70,pages=[];let cv,g,y;
+  const newPage=()=>{cv=document.createElement("canvas");cv.width=W;cv.height=H;g=cv.getContext("2d");g.fillStyle="#fff";g.fillRect(0,0,W,H);pages.push(cv);y=M};
+  const T=(t,x,yy,sz,bold,al,col)=>{g.font=(bold?"bold ":"")+sz+"px "+FONT;g.textAlign=al||"left";g.fillStyle=col||"#111";g.fillText(t,x,yy)};
+  const wrap=(t,maxW,sz,bold)=>{g.font=(bold?"bold ":"")+sz+"px "+FONT;const out=[];String(t).split("\n").forEach(par=>{let line="";par.split(/\s+/).forEach(w=>{const tt=line?line+" "+w:w;if(g.measureText(tt).width>maxW&&line){out.push(line);line=w}else line=tt});out.push(line)});return out};
+  const fit=(t,maxW,sz,bold)=>{g.font=(bold?"bold ":"")+sz+"px "+FONT;t=String(t);while(t.length>1&&g.measureText(t).width>maxW)t=t.slice(0,-2)+"…";return t};
+  const E=R.ent||{},GREEN="#1b5e20";
+  newPage();
+  T(fit(E.name||"",640,40,true),M,y+36,40,true,"left",GREEN);y+=36;
+  [E.addr,E.tel&&("Tél : "+E.tel),E.mf&&("MF : "+E.mf)].filter(Boolean).forEach(l=>wrap(l,640,24).forEach(w=>{y+=34;T(w,M,y,24)}));
+  T("RELEVÉ DE COMPTE",W-M,M+44,46,true,"right",GREEN);T("Du "+fmtDate(R.from)+" au "+fmtDate(R.to),W-M,M+90,28,true,"right");T("Édité le "+fmtDate(today()),W-M,M+128,24,false,"right","#555");
+  y=Math.max(y+40,260);
+  g.strokeStyle="#999";g.lineWidth=2;g.strokeRect(M,y,W-2*M,150);
+  T("Client",M+20,y+34,22,false,"left","#666");T(fit(R.client,W-2*M-40,32,true),M+20,y+76,32,true);
+  [R.addr,R.mf&&("MF : "+R.mf)].filter(Boolean).forEach((l,i)=>T(fit(l,W-2*M-40,24),M+20,y+108+i*30,24));
+  y+=190;
+  const cx={d:W-M-330-12,c:W-M-170-12,b:W-M-12},head=()=>{g.fillStyle=GREEN;g.fillRect(M,y,W-2*M,50);T("Date",M+14,y+34,24,true,"left","#fff");T("Opération",M+170,y+34,24,true,"left","#fff");T("Livraisons",cx.d,y+34,24,true,"right","#fff");T("Paiements",cx.c,y+34,24,true,"right","#fff");T("Solde",cx.b,y+34,24,true,"right","#fff");y+=50};
+  head();
+  const RH=46;let i=0;
+  const row=(date,label,d,c,b,bold)=>{
+    if(y+RH>H-150){newPage();y=M+20;head()}
+    if(i++%2===0){g.fillStyle="#f3f7f2";g.fillRect(M,y,W-2*M,RH)}
+    T(date,M+14,y+31,24,bold);T(fit(label,cx.d-M-250,24,bold),M+170,y+31,24,bold);
+    if(d)T(f3(d),cx.d,y+31,24,bold,"right");if(c)T(f3(c),cx.c,y+31,24,bold,"right","#2e7d32");T(f3(b),cx.b,y+31,24,bold,"right",b<-0.0005?"#ef6c00":"#111");
+    y+=RH;
+  };
+  row("","Solde antérieur",0,0,R.open,true);
+  R.lines.forEach(l=>row(fmtDate(l.date),l.type==="liv"?"Livraison "+f1(l.qty)+" kg × "+f3(l.pu)+(l.d>0?"":" (prix non saisi)"):"Paiement reçu",l.d,l.c,l.bal,false));
+  g.strokeStyle="#999";g.beginPath();g.moveTo(M,y);g.lineTo(W-M,y);g.stroke();
+  if(y+260>H-60){newPage();y=M+20}
+  y+=30;
+  [["Total des livraisons",f3(R.debit)],["Total des paiements reçus",f3(R.credit)]].forEach(r=>{T(r[0],660,y+30,26,false,"left");T(r[1]+" DT",W-M,y+30,26,false,"right");y+=44});
+  const due=R.close>0.0005,cred=R.close<-0.0005;
+  g.fillStyle=cred?"#ef6c00":GREEN;g.fillRect(640,y+6,W-M-640,64);T(due?"SOLDE À PAYER":cred?"AVANCE DU CLIENT":"SOLDE",660,y+48,28,true,"left","#fff");T(f3(Math.abs(R.close))+" DT",W-M-14,y+48,30,true,"right","#fff");y+=100;
+  if(E.rib){wrap("RIB : "+E.rib,W-2*M,22).forEach(w=>{T(w,M,y+26,22,false,"left","#444");y+=30})}
+  if(E.foot)wrap(E.foot,W-2*M,22).forEach(w=>{T(w,M,y+26,22,false,"left","#444");y+=30});
+  pages.forEach((c,k)=>{const q=c.getContext("2d");q.font="20px "+FONT;q.fillStyle="#888";q.textAlign="center";q.fillText("Page "+(k+1)+" / "+pages.length,W/2,H-30)});
+  return pages;
 }
 function vFactures(app){
   const C=co(),ok=!!(C.name&&C.mf);
@@ -875,7 +927,37 @@ function vFactures(app){
    </div>
    <div id="fprev" style="margin-top:12px"></div></div>
   <div id="fview"></div>
-  <div class="card"><h2>Factures émises</h2><div id="fl2"></div></div>`;
+  <div class="card"><h2>Factures émises</h2><div id="fl2"></div></div>
+  <div class="card"><h2>Relevé de compte client</h2>
+   <p class="mute">Toutes les livraisons et tous les paiements d'un client sur une période, avec le solde. Le solde est le même que dans la page Impayés.</p>
+   <div class="grid">
+    <div><label>Client</label><input type="text" id="rc" list="fl"></div>
+    <div><label>Du</label><input type="date" id="rf" value="${ui.rf||today().slice(0,8)+"01"}"></div>
+    <div><label>au</label><input type="date" id="rt" value="${ui.rt||today()}"></div>
+    <div class="row" style="align-items:flex-end"><button class="pri" id="rb">Générer le relevé</button></div>
+   </div><div id="rview" style="margin-top:12px"></div></div>`;
+  const showR=async R=>{
+    const box=$("#rview");box.innerHTML=`<p class="mute">Préparation du PDF…</p>`;
+    let blob,cvs;
+    try{({blob,cvs}=await canvasesToPdf(renderReleve(R)))}catch(err){if(box.isConnected)box.innerHTML=`<p class="bad">Impossible de générer le PDF sur cet appareil.</p>`;return}
+    if(!box.isConnected)return;
+    const name="Releve-"+R.client.replace(/[^\w-]+/g,"_")+"-"+R.to+".pdf",file=new File([blob],name,{type:"application/pdf"});
+    const due=R.close>0.0005,cred=R.close<-0.0005;
+    box.innerHTML=`<p style="margin:0 0 8px">Solde antérieur <b>${f3(R.open)}</b> · Livraisons <b>${f3(R.debit)}</b> · Paiements <b>${f3(R.credit)}</b><br><b style="font-size:17px" class="${due?"bad":cred?"":"ok"}">${due?"Solde à payer":cred?"Avance du client":"Solde"} : ${f3(Math.abs(R.close))} DT</b></p>
+     <div class="row"><button class="pri" id="rdl">Télécharger le PDF</button><button id="rsh">Partager (WhatsApp…)</button></div><div id="rpg" style="margin-top:12px"></div>`;
+    cvs.forEach(c=>{c.style.cssText="width:100%;height:auto;border:1px solid var(--line);margin-bottom:8px;background:#fff";$("#rpg").appendChild(c)});
+    $("#rdl").onclick=()=>{const u=URL.createObjectURL(blob),a=document.createElement("a");a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000)};
+    $("#rsh").onclick=()=>{if(navigator.canShare&&navigator.canShare({files:[file]}))navigator.share({files:[file],title:"Relevé de compte"}).catch(()=>{});else{toast("Partage non disponible ici : le PDF est téléchargé");$("#rdl").click()}};
+  };
+  $("#rb").onclick=()=>{
+    const name=$("#rc").value.trim(),from=$("#rf").value,to=$("#rt").value;ui.rf=from;ui.rt=to;
+    const cl=S.clients.find(c=>key(c.name)===key(name));
+    if(!cl){toast("Choisissez un client de votre liste");return}
+    if(!DRE.test(from)||!DRE.test(to)||from>to){toast("Vérifiez les dates");return}
+    const R=releveData(cl.name,from,to);
+    if(!R.lines.length&&Math.abs(R.open)<0.0005){$("#rview").innerHTML=`<p class="mute">Aucune opération pour ce client sur cette période.</p>`;return}
+    const C2=co();showR(Object.assign(R,{client:cl.name,addr:cl.addr||"",mf:cl.mf||"",from,to,ent:{name:C2.name,addr:C2.addr,tel:C2.tel,mf:C2.mf,rib:C2.rib,foot:C2.foot}}));
+  };
   const show=async f=>{
     const box=$("#fview");box.innerHTML=`<div class="card"><h2>Facture ${esc(f.num)}</h2><p class="mute">Préparation du PDF…</p></div>`;
     let blob,cvs;
